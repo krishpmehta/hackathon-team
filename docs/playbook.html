@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hackathon Team Playbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a one-page team handout. Three laws up top, then the repo drawn as an annotated tree,
+   the agent context path, the per-task loop, the first hour to scale, and the rules. */
+:root {
+  --paper: #f5f6f3;
+  --card: #ffffff;
+  --ink: #17212b;
+  --muted: #5b6672;
+  --line: #d9ddd6;
+  --code: #e05a1c;      /* code lane: signal orange */
+  --code-tint: #fbe6db;
+  --vault: #1f7a6d;     /* shared vault lane: deep teal */
+  --vault-tint: #dcefeb;
+  --agent: #5b4bb7;     /* agent entry files: violet */
+  --agent-tint: #e7e3f7;
+  --stop: #b42318;
+  --mono-bg: #eef0ec;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #10161c; --card: #172029; --ink: #e8ece8; --muted: #9aa5ae; --line: #2a3641;
+    --code: #f07a42; --code-tint: #3a2419; --vault: #4fc1ae; --vault-tint: #15322e;
+    --agent: #a596f0; --agent-tint: #26213f; --stop: #f2867c; --mono-bg: #0c1217;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #10161c; --card: #172029; --ink: #e8ece8; --muted: #9aa5ae; --line: #2a3641;
+  --code: #f07a42; --code-tint: #3a2419; --vault: #4fc1ae; --vault-tint: #15322e;
+  --agent: #a596f0; --agent-tint: #26213f; --stop: #f2867c; --mono-bg: #0c1217;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper); color: var(--ink);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.1; }
+h2 { font-size: clamp(1.5rem, 3.2vw, 2rem); font-weight: 800; letter-spacing: -0.01em; }
+h3 { font-size: 1.1rem; font-weight: 700; }
+p { margin: 0; max-width: 65ch; }
+code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
+:not(pre) > code { background: var(--mono-bg); padding: 1px 6px; border-radius: 4px; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+section { display: grid; gap: 20px; }
+.sec-head { display: grid; gap: 8px; }
+.sec-head p { color: var(--muted); }
+
+/* Header */
+header { display: grid; gap: 24px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 800; letter-spacing: -0.02em; }
+.laws { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.law { display: grid; gap: 6px; align-content: start; padding-top: 12px; border-top: 4px solid var(--ink); }
+.law b { font-family: var(--f-display); font-size: 1.45rem; font-weight: 800; line-height: 1.15; }
+.law span { color: var(--muted); font-size: 0.95rem; }
+.law:nth-child(1) { border-color: var(--code); }
+.law:nth-child(2) { border-color: var(--ink); }
+.law:nth-child(3) { border-color: var(--vault); }
+
+/* Legend chips */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.9rem; }
+.chip { display: inline-flex; align-items: center; gap: 8px; }
+.chip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.k-code i { background: var(--code); } .k-vault i { background: var(--vault); } .k-agent i { background: var(--agent); }
+
+/* Repo tree */
+.tree { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.row { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 16px; padding: 9px 20px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.row:last-child { border-bottom: 0; }
+.row .path { font-family: var(--f-mono); font-size: 0.92rem; white-space: pre; font-weight: 600; }
+.row .what { font-size: 0.95rem; min-width: 0; }
+.row .what em { font-style: normal; color: var(--muted); }
+.row.code .path { color: var(--code); } .row.vault .path { color: var(--vault); } .row.agent .path { color: var(--agent); }
+.row.agent { background: var(--agent-tint); }
+.row.group { background: var(--mono-bg); padding-block: 6px; }
+.row.group .path { font-weight: 400; color: var(--muted); font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; }
+
+/* Agent path */
+.path-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; align-items: stretch; }
+.step { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start; margin-right: 22px; }
+.step:last-child { margin-right: 0; }
+.step:not(:last-child)::after { content: "→"; position: absolute; right: -20px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 1.1rem; }
+.step .mono { font-weight: 600; font-size: 0.85rem; word-break: break-word; }
+.step small { color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+.step.a { border-color: var(--agent); background: var(--agent-tint); } .step.a .mono { color: var(--agent); }
+.step.v { border-color: var(--vault); } .step.v .mono { color: var(--vault); }
+.step.w { border: 2px solid var(--vault); background: var(--vault-tint); } .step.w .mono { color: var(--vault); }
+.note { font-size: 0.95rem; color: var(--muted); }
+
+/* Loop */
+.loop { display: grid; gap: 10px; counter-reset: s; list-style: none; padding: 0; margin: 0; }
+.loop li { counter-increment: s; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.loop li::before { content: counter(s); font-family: var(--f-display); font-weight: 800; font-size: 1.5rem; color: var(--code); text-align: center; }
+.loop .txt { display: grid; gap: 2px; min-width: 0; }
+.loop .txt span { color: var(--muted); font-size: 0.92rem; }
+.cmd { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cmd code { background: var(--mono-bg); padding: 6px 10px; border-radius: 6px; white-space: nowrap; overflow-x: auto; max-width: 340px; display: block; }
+button.copy { font: 600 0.75rem var(--f-mono); color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+button.copy:hover { border-color: var(--ink); }
+button.copy:focus-visible { outline: 2px solid var(--code); outline-offset: 2px; }
+
+/* First hour, to scale */
+.hour { display: grid; gap: 10px; }
+.bar { display: grid; grid-template-columns: 20fr 15fr 10fr 15fr; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.seg { padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; border-right: 1px solid var(--line); background: var(--card); }
+.seg:last-child { border-right: 0; }
+.seg b { font-family: var(--f-display); font-size: 1rem; }
+.seg .mins { font-family: var(--f-mono); font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg small { font-size: 0.85rem; color: var(--muted); line-height: 1.35; }
+.seg.s1, .seg.s2, .seg.s3 { background: var(--vault-tint); }
+.seg.s4 { background: var(--code-tint); }
+.ticks { display: grid; grid-template-columns: 20fr 15fr 10fr 15fr; font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ticks span:last-child { display: flex; justify-content: space-between; }
+.cadence { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cad { display: grid; gap: 4px; border-left: 3px solid var(--line); padding-left: 12px; }
+.cad .big { font-family: var(--f-display); font-weight: 800; font-size: 1.6rem; line-height: 1; }
+.cad span { font-size: 0.9rem; color: var(--muted); }
+.cad.freeze { border-color: var(--stop); } .cad.freeze .big { color: var(--stop); }
+
+/* Lanes */
+.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+.lane .own { font-family: var(--f-mono); font-size: 0.8rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.lane small { color: var(--muted); font-size: 0.88rem; line-height: 1.4; }
+
+/* Rules */
+.rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.rules ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.rules li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.rules .do li::before { content: "✓"; color: var(--vault); font-weight: 700; }
+.rules .dont li::before { content: "✕"; color: var(--stop); font-weight: 700; }
+.rules h3 { margin-bottom: 12px; }
+
+/* Template */
+.tpl { position: relative; }
+.tpl pre { margin: 0; background: var(--mono-bg); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; overflow-x: auto; font-family: var(--f-mono); font-size: 0.85rem; line-height: 1.6; }
+.tpl button.copy { position: absolute; top: 10px; right: 10px; background: var(--card); }
+footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 760px) {
+  .laws, .lanes, .cadence, .rules { grid-template-columns: minmax(0, 1fr); }
+  .path-flow { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .step { margin-right: 0; }
+  .step:not(:last-child)::after { content: "↓"; right: auto; left: 18px; top: auto; bottom: -22px; transform: none; }
+  .row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .loop li { grid-template-columns: 32px minmax(0, 1fr); }
+  .loop .cmd { grid-column: 2; }
+  .cmd code { max-width: 100%; }
+  .bar, .ticks { grid-template-columns: minmax(0, 1fr); }
+  .ticks { display: none; }
+  .seg { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="top">
+    <h1>How this team builds</h1>
+    <span class="eyebrow">Hackathon playbook · read in 3 minutes</span>
+  </div>
+  <div class="laws">
+    <div class="law"><b>One repo holds everything.</b><span>Code, notes, decisions and tasks all live in the same GitHub repo. If it's not in the repo, the agents can't see it.</span></div>
+    <div class="law"><b>Main always runs.</b><span>Work on a short branch, merge within 1–2 hours. Whoever breaks main fixes it before doing anything else.</span></div>
+    <div class="law"><b>Write it down.</b><span>Decided something in chat? One line in <code>docs/decisions.md</code>. Otherwise every agent re-decides it.</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">1 · The repo</span>
+    <h2>What's in the repo and who reads it</h2>
+    <p>The orange files are the product. The teal folder is our shared vault, plain Markdown notes for humans and AI agents alike. The violet files are the front door every agent walks through first.</p>
+  </div>
+  <div class="legend">
+    <span class="chip k-agent"><i></i>Agent entry: read first, every session</span>
+    <span class="chip k-vault"><i></i>Shared vault: team memory</span>
+    <span class="chip k-code"><i></i>Code: the thing we demo</span>
+  </div>
+  <div class="tree" role="table" aria-label="Repository layout">
+    <div class="row group"><span class="path">Repo root</span><span class="what"></span></div>
+    <div class="row agent"><span class="path">AGENTS.md</span><span class="what">What we're building, how to run it, the rules. Codex, Cursor, Copilot and Claude all read this. <em>Under 60 lines.</em></span></div>
+    <div class="row agent"><span class="path">CLAUDE.md</span><span class="what">One line: “Read AGENTS.md.” <em>So there's one source of truth.</em></span></div>
+    <div class="row code"><span class="path">README.md</span><span class="what">For judges: what it does, how to run it, screenshots.</span></div>
+    <div class="row code"><span class="path">src/ · app/ · api/</span><span class="what">The code, split by area so branches rarely collide. <em>Final names depend on the stack.</em></span></div>
+    <div class="row group"><span class="path">docs/ — the shared vault</span><span class="what"></span></div>
+    <div class="row vault"><span class="path">docs/map.md</span><span class="what">The index: every note, one line each. Agents read this, then only what their task needs.</span></div>
+    <div class="row vault"><span class="path">docs/brief.md</span><span class="what">The challenge, judging criteria, our idea in 5 lines, the demo in one sentence.</span></div>
+    <div class="row vault"><span class="path">docs/architecture.md</span><span class="what">The 3–4 parts, the APIs between them, the data model, who owns each part.</span></div>
+    <div class="row vault"><span class="path">docs/decisions.md</span><span class="what">Dated log, newest first: <em>14:20 · Use SQLite, no time for Postgres setup.</em></span></div>
+    <div class="row vault"><span class="path">docs/tasks.md</span><span class="what"><code>- [ ] task · owner · branch</code>. Tick it when merged.</span></div>
+    <div class="row vault"><span class="path">docs/handoffs/</span><span class="what">One note per agent session that stops mid-task: what's done, what's next, where it broke.</span></div>
+    <div class="row vault"><span class="path">docs/pitch.md</span><span class="what">Demo script and slide outline. The slides themselves can live in Google Slides or Canva.</span></div>
+  </div>
+  <p class="note">Like Obsidian? Open the repo folder as a vault for links and graph view. Git still does the syncing, so no paid account needed.</p>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">2 · How an agent gets context</span>
+    <h2>Every agent session follows the same path</h2>
+    <p>Point your agent at the repo and give it the task. It loads only what it needs, then writes back what changed, so the next agent knows too.</p>
+  </div>
+  <div class="path-flow">
+    <div class="step a"><span class="mono">AGENTS.md</span><small>Rules, run commands, what we're building</small></div>
+    <div class="step v"><span class="mono">docs/map.md</span><small>Finds which notes matter for this task</small></div>
+    <div class="step v"><span class="mono">the 1–2 notes</span><small>e.g. architecture.md for an API task</small></div>
+    <div class="step"><span class="mono">your branch</span><small>Builds the task, runs it, commits</small></div>
+    <div class="step w"><span class="mono">tasks.md + decisions.md</span><small>Ticks the task, logs any decision. Stuck? A handoff note.</small></div>
+  </div>
+  <p class="note">One agent session per branch per task. Two agents on the same files means merge conflicts.</p>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">3 · Your loop, every task</span>
+    <h2>Five steps, one to two hours, then repeat</h2>
+  </div>
+  <ol class="loop">
+    <li><div class="txt"><b>Get the latest main</b><span>Before you start anything.</span></div><div class="cmd"><code>git checkout main &amp;&amp; git pull</code><button class="copy" type="button">Copy</button></div></li>
+    <li><div class="txt"><b>Branch, named after the task</b><span>feat/… for features, fix/… for bugs.</span></div><div class="cmd"><code>git checkout -b feat/login</code><button class="copy" type="button">Copy</button></div></li>
+    <li><div class="txt"><b>Build it, with your agent</b><span>Claim the task in tasks.md first. Commit small and often.</span></div><div class="cmd"><code>git add -A &amp;&amp; git commit -m "login form"</code><button class="copy" type="button">Copy</button></div></li>
+    <li><div class="txt"><b>Push and open a pull request</b><span>If it runs, merge it yourself. No approvals needed.</span></div><div class="cmd"><code>git push -u origin HEAD</code><button class="copy" type="button">Copy</button></div></li>
+    <li><div class="txt"><b>Write it down</b><span>Tick the task, log any decision, post “merged X” in the chat.</span></div><div class="cmd"><code>docs/tasks.md · docs/decisions.md</code></div></li>
+  </ol>
+  <p class="note">New to git? Use GitHub Desktop, or edit the docs and pitch straight in the browser on github.com.</p>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">4 · Who owns what</span>
+    <h2>Split by area, not by layer</h2>
+    <p>Each area has one owner, so two people never edit the same files. With fewer than four people, someone takes two areas. Names are assigned at kickoff.</p>
+  </div>
+  <div class="lanes">
+    <div class="lane"><h3>Frontend</h3><small>Screens, UI flow, the demo path a judge clicks through.</small><span class="own">owner: ______</span></div>
+    <div class="lane"><h3>Backend</h3><small>API, database, auth, deployment.</small><span class="own">owner: ______</span></div>
+    <div class="lane"><h3>Data / AI</h3><small>Models, prompts, data pipeline, integrations.</small><span class="own">owner: ______</span></div>
+    <div class="lane"><h3>Pitch</h3><small>Slides, demo script, README. Full-time from halfway.</small><span class="own">owner: ______</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">5 · The day</span>
+    <h2>The first hour sets up the rest</h2>
+    <p>Nobody writes product code until the brief, the parts and the task list exist. That hour pays itself back in avoided conflicts.</p>
+  </div>
+  <div class="hour">
+    <div class="bar">
+      <div class="seg s1"><span class="mins">0–20 min</span><b>Brief</b><small>Read the challenge together, fill brief.md</small></div>
+      <div class="seg s2"><span class="mins">20–35</span><b>Architecture</b><small>Stack, parts, owners</small></div>
+      <div class="seg s3"><span class="mins">35–45</span><b>Tasks</b><small>1–2 h chunks in tasks.md</small></div>
+      <div class="seg s4"><span class="mins">45–60</span><b>Clone &amp; run</b><small>Everyone runs it, first branch</small></div>
+    </div>
+    <div class="ticks"><span>0</span><span>20</span><span>35</span><span><span>45</span><span>60 min</span></span></div>
+  </div>
+  <div class="cadence">
+    <div class="cad"><span class="big">2 h</span><span>Merge to main at least this often</span></div>
+    <div class="cad"><span class="big">2–3 h</span><span>Quick check-in: merged, blocked, next</span></div>
+    <div class="cad"><span class="big">½ time</span><span>Pitch owner switches to pitch full-time</span></div>
+    <div class="cad freeze"><span class="big">T − 2 h</span><span>Feature freeze. Only bug fixes, demo, pitch</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">6 · Rules</span>
+    <h2>What keeps six people and their agents out of each other's way</h2>
+  </div>
+  <div class="rules">
+    <div class="do"><h3>Do</h3><ul>
+      <li>Pull main before every new branch.</li>
+      <li>Keep PRs small: one task, one branch, merged the same hour.</li>
+      <li>Leave a handoff note when an agent session stops mid-task.</li>
+      <li>Talk in the team chat, then put the outcome in <code>docs/</code>.</li>
+    </ul></div>
+    <div class="dont"><h3>Don't</h3><ul>
+      <li>Push straight to main. It's protected anyway.</li>
+      <li>Run <code>git push --force</code> on a shared branch.</li>
+      <li>Let two people or two agents edit the same file at once.</li>
+      <li>Sit on a branch for half a day. Merge or split it.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="eyebrow">7 · Starter AGENTS.md</span>
+    <h2>The front door, ready to fill in</h2>
+    <p>Already in the repo. Fill in the brackets at kickoff, then don't let it grow past a screen.</p>
+  </div>
+  <div class="tpl">
+    <button class="copy" type="button" data-target="tpl">Copy</button>
+<pre id="tpl"># [Project name]
+
+We're building [one sentence] for the [challenge name] challenge.
+Demo: [what a judge sees in 60 seconds].
+
+## Run it
+- Install: `[command]`
+- Start:   `[command]`
+- Test:    `[command]`
+
+## Before you start
+1. Read docs/map.md, then only the notes your task needs.
+2. Work on your own branch (feat/… or fix/…). Never commit to main.
+
+## When you finish or stop
+- Tick the task in docs/tasks.md.
+- Log any decision in docs/decisions.md: time · decision · why.
+- Stopped mid-task? Write docs/handoffs/[branch].md: done, next, broken.
+
+## Rules
+- Stay inside your task's area. Ask before editing another owner's files.
+- Keep changes small enough to merge within the hour.</pre>
+  </div>
+</section>
+
+<footer>Questions about the setup: ask Krish. Lost? Start at <code>AGENTS.md</code>, then <code>docs/map.md</code>.</footer>
+
+</div>
+
+<script>
+document.querySelectorAll('button.copy').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var src = btn.dataset.target ? document.getElementById(btn.dataset.target) : btn.parentElement.querySelector('code');
+    var text = src.textContent;
+    var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); };
+    var fallback = function () { var r = document.createRange(); r.selectNodeContents(src); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Selected'; };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+  });
+});
+</script>
+</body>
+</html>
