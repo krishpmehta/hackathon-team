@@ -43,6 +43,14 @@ bash run.sh python3 test_camera.py   # camera check
 bash run.sh bash                     # shell inside the container
 ```
 
+| Script | What it does |
+|---|---|
+| `test_camera.py` | Lists the camera, its USB speed and sensors, and counts colour frames for 5 s |
+| `snapshot.py [out.jpg]` | Saves one 1920×1080 colour photo, JPEG-encoded on the camera |
+| `live_view.py` | Window with the live colour picture and a colour-coded depth map, plus the distance at the centre. Needs a screen and `opencv-python`; press q to quit |
+
+On a Windows or Mac laptop the same scripts run without Docker: `pip install "depthai<3" numpy opencv-python`, then `python vision/live_view.py`.
+
 `run.sh` passes the USB bus through, shares `/run/user/<uid>` so code can reach the eye daemon's socket ([eye events](../eyes/README.md#events)), and uses the host network.
 
 ## Measured on lucy
