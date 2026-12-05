@@ -15,6 +15,8 @@ HEAD, EYES = "owl-head", "owl-eyes"          # same names as head/link.py
 
 PERSON_MAX_HZ = 15        # person events per second, at most
 PERSON_GONE_S = 1.0       # nobody this long -> "present": false
+PERSON_HOLD_S = 0.5       # a dropout shorter than this keeps sending the last position
+AIM_FROM_TOP = 0.15       # aim this far down the person box (share of its height): the face
 PHONE_SURE = 0.6          # one phone this confident -> seen at once
 PHONE_CONF = 0.25         # weaker ones count when seen in PHONE_NEED of the last PHONE_WINDOW frames
 PHONE_WINDOW = 3
@@ -58,6 +60,12 @@ def inside(point, box):
     return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 
 
+def aim_point(box):
+    """Where to look, -1..1 like head/track_face.py: box centre across, near the top (the face) down."""
+    xmin, ymin, xmax, ymax = box
+    return round(xmin + xmax - 1, 3), round(2 * (ymin + AIM_FROM_TOP * (ymax - ymin)) - 1, 3)
+
+
 def pick_person(people, last_box):
     """Keep the person followed last time (most overlap), else the nearest, else the largest."""
     if last_box is not None:
@@ -80,6 +88,7 @@ class Logic:
         self.present = False          # last person event said present
         self.person_seen_t = None     # last frame with any person
         self.person_sent_t = None
+        self.aim = None               # last (x, y) sent for the followed person
         self.phone_confs = []         # best phone confidence in each of the last PHONE_WINDOW frames
         self.phone_confirmed_t = None # last frame that confirmed or kept the phone
         self.phone_first_t = None     # first sighting of the phone not yet confirmed
@@ -100,12 +109,14 @@ class Logic:
             person = pick_person(people, self.followed)
             self.followed = person["box"]
             self.person_seen_t = t
-            due = self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
-            if due or not self.present:
-                xmin, ymin, xmax, ymax = person["box"]
-                events.append({"type": "person", "present": True,
-                               "x": round(xmin + xmax - 1, 3), "y": round(ymin + ymax - 1, 3)})
+            self.aim = aim_point(person["box"])
+            if self._person_due(t) or not self.present:
+                events.append(self._person_event())
                 self.present = True
+                self.person_sent_t = t
+        elif self.present and t - self.person_seen_t < PERSON_HOLD_S:
+            if self._person_due(t):                        # brief dropout: hold the last position
+                events.append(self._person_event())
                 self.person_sent_t = t
         elif self.present and t - self.person_seen_t >= PERSON_GONE_S:
             events.append({"type": "person", "present": False})
@@ -144,6 +155,12 @@ class Logic:
                 events.append({"type": "robot_mood", "mood": mood})
                 self.mood = mood
         return events
+
+    def _person_due(self, t):
+        return self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
+
+    def _person_event(self):
+        return {"type": "person", "present": True, "x": self.aim[0], "y": self.aim[1]}
 
     def _phone_conf(self, objects, people):
         """Highest confidence of a phone that counts under the phone rule, 0 if none."""

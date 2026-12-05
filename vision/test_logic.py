@@ -43,9 +43,23 @@ class PersonTests(unittest.TestCase):
     def test_nobody_gives_no_events(self):
         self.assertEqual(run(Logic(moods=True), steady(5, [])), [])
 
-    def test_person_position_matches_track_face(self):
+    def test_aims_at_the_face(self):
+        # x: box centre, like head/track_face.py; y: 15 % down from the top of the box.
         ev = run(Logic(), [(0.0, [person((0.31, 0.10, 0.62, 0.98))])])
-        self.assertEqual(ev[0][1], {"type": "person", "present": True, "x": -0.07, "y": 0.08})
+        self.assertEqual(ev[0][1], {"type": "person", "present": True, "x": -0.07, "y": -0.536})
+
+    def test_short_dropout_holds_last_position(self):
+        frames = steady(1, [person(LEFT)]) + steady(0.3, [], start=1.0) + steady(0.5, [person(LEFT)], start=1.3)
+        ev = run(Logic(), frames)
+        during = [e for t, e in ev if 1.0 <= t < 1.3 and e["type"] == "person"]
+        self.assertGreaterEqual(len(during), 3)
+        self.assertTrue(all(e["present"] and e["x"] == round(LEFT[0] + LEFT[2] - 1, 3) for e in during))
+
+    def test_longer_dropout_stops_sending_but_stays_present(self):
+        frames = steady(1, [person(LEFT)]) + steady(0.8, [], start=1.0) + steady(0.5, [person(LEFT)], start=1.8)
+        ev = run(Logic(), frames)
+        self.assertEqual([e for t, e in ev if 1.55 <= t < 1.8], [])
+        self.assertNotIn({"type": "person", "present": False}, [e for _, e in ev])
 
     def test_at_most_15_per_second(self):
         ev = run(Logic(), steady(2, [person(LEFT)], fps=60))
