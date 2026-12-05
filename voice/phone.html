@@ -172,6 +172,10 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
   <section class="voice" aria-label="Voice controls">
     <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <p id="status" role="status">Ready</p>
+    <div id="retry-controls" hidden>
+      <button id="retry" type="button">Retry question</button>
+      <button id="discard" type="button">Discard</button>
+    </div>
     <button id="talk" type="button">Start recording</button>
   </section>
 
@@ -218,10 +222,10 @@ const app = el('app');
 const messages = el('messages');
 const session = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const recentTimes = [];
-let ctx, stream, recording, timer;
+let ctx, stream, recording, timer, pendingTurn;
 
 function busy() {
-  return ['preparing', 'listening', 'processing', 'speaking'].includes(app.dataset.state);
+  return ['waiting', 'preparing', 'listening', 'processing', 'speaking'].includes(app.dataset.state);
 }
 
 function updateSend() {
@@ -230,6 +234,7 @@ function updateSend() {
 
 function setState(state, label) {
   app.dataset.state = state;
+  el('retry-controls').hidden = state !== 'waiting';
   el('status').textContent = label;
   code.readOnly = busy();
   message.readOnly = busy();
@@ -318,7 +323,11 @@ async function submit(body, contentType, token, started) {
     pairingError('That pairing code was rejected. Check the code on the Pi.');
     return false;
   }
-  if (response.status === 409) throw Error('The Pi is busy. Try again in a moment.');
+  if (response.status === 409) {
+    pendingTurn = { body, contentType };
+    setState('waiting', 'Lucy is answering someone. Try again in a moment.');
+    return false;
+  }
   if (response.status === 413) throw Error('That question is too long. Try a shorter one.');
   if (!response.ok || !response.body) throw Error('The Pi could not accept this question. Try again.');
 
@@ -444,6 +453,28 @@ async function finishRecording(token) {
     setState('error', error.message);
   }
 }
+
+el('retry').addEventListener('click', async () => {
+  if (!pendingTurn) return;
+  const { body, contentType } = pendingTurn;
+  pendingTurn = undefined;
+  const token = pairingCode();
+  if (!token) return;
+  setState('processing', 'Sending question…');
+  resumeAudio().catch(() => {});
+  try {
+    const completed = await submit(body, contentType, token, performance.now());
+    if (completed && contentType === 'application/json') message.value = '';
+  } catch (error) {
+    setState('error', error.message);
+  }
+});
+
+el('discard').addEventListener('click', () => {
+  if (pendingTurn?.contentType === 'application/json') message.value = '';
+  pendingTurn = undefined;
+  setState('ready', 'Ready');
+});
 
 code.addEventListener('input', () => code.removeAttribute('aria-invalid'));
 message.addEventListener('input', updateSend);
