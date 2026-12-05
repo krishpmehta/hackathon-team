@@ -102,7 +102,7 @@ Each packet is one UTF-8 JSON object:
 | Timestamp and counter | Forward DepthAI frame metadata as nonnegative integers. `capture_us` is microseconds on the Pi's monotonic clock and `frame` is the source sequence number. Gaps can indicate skipped frames. |
 | Loss and errors | A tracker can report a lost ID. An empty array on a healthy frame signals no current detections. `status` other than `ok` signals a camera fault. `main.py` needs a receive timeout: no packet for that long means the camera service is down. |
 
-Both programs run on the same Pi, so the packet needs no wire protocol. The local transport is still to be decided: a Unix datagram socket, the pattern `eyes/client.py` already uses (`run.sh` shares `/run/user/<uid>` with the container), or a local MQTT broker. Camera and `main.py` share one clock, so `capture_us` gives the real age of each packet.
+Both programs run on the same Pi. The camera service publishes each packet to the MQTT topic `cam/tracks` on the broker on the Pi, and a heartbeat to `cam/status` at 1 Hz ([architecture](../docs/architecture.md)). `run.sh` uses the host network, so the container reaches the broker on `localhost`. Camera and `main.py` share one clock, so `capture_us` gives the real age of each packet.
 
 ### Camera and sensor inputs for head and hand motion
 
@@ -122,7 +122,7 @@ You're responsible for the motion side of our owl robot. Everything runs on one 
 
 The Luxonis OAK-D-LITE-AF connects to the Pi over USB. Camera code runs in a 64-bit Docker container on the Pi; main.py runs on the Pi host. The person detector, tracker and the camera-service-to-main.py packet still need to be implemented. The colour-only test measured 29.6 fps. Tracking rate and end-to-end latency are unknown.
 
-The camera service sends main.py one UTF-8 JSON object per frame. The local transport is not decided yet (Unix datagram socket or local MQTT). Example:
+The camera service sends main.py one UTF-8 JSON object per frame. It publishes to the MQTT topic cam/tracks on a broker on the Pi, plus a 1 Hz heartbeat on cam/status. main.py publishes robot/mood (on change, retained) and robot/target (10-30 Hz) for the servos and the eyes. Example:
 
 {"frame":1842,"capture_us":61400321,"status":"ok","targets":[{"track_id":7,"class":"person","confidence":0.93,"x":0.25,"y":-0.10,"w":0.28,"h":0.62,"z_mm":1240}]}
 

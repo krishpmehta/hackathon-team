@@ -2,6 +2,7 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Architecture: camera service → `main.py` state machine → `Servos.py` and `display.py`, all on the Pi, joined by MQTT topics (`cam/tracks`, `cam/status`, `robot/mood`, `robot/target`) · one program owns the robot's state, so the eyes and the arms cannot disagree; see architecture.md.
 - [2026-12-05] · Camera code runs in a 64-bit Docker container (`vision/run.sh`) with seccomp unconfined, not on the Pi's own Python · the Pi's userland is 32-bit and depthai ships no armhf wheels; the container leaves the voice and eyes setup untouched, while a fresh 64-bit OS would mean redoing both. (Tamanna)
 - [2026-12-05] · Reply mood comes from a grammar-forced `[mood]` tag in Qwen's reply, overridden by keyword cues in the question; the model alone cannot make the owl annoyed · without the grammar, Qwen 1.5B skipped or mangled tags, and it tagged sad news as "annoyed".
 - [2026-12-05] · Eyes run as their own Pi process (`eyes/eyesd.py`) fed by JSON datagrams on a Unix socket · producers never block, and the eyes keep animating while Whisper and Qwen are busy.
