@@ -26,6 +26,13 @@ PHONE_GONE_S = 1.5        # cleared this long after the last phone (the eyes' ow
 PHONE_REPEAT_S = 0.2      # phone events while seen (the eyes drop it 1.5 s after the last)
 HAND_WIDEN = 0.20         # person box grown by 20 % (10 % per side) for the "hand" rule
 NEUTRAL_AFTER_S = 3.0     # nobody this long -> mood neutral
+EXCITED_S = 4.0           # an excited moment lasts this long (a phone still wins)
+ARMS_TALLER = 1.2         # arms up: the followed box is this much taller than usual ...
+ARMS_FEET = 0.05          # ... while its bottom moves less than this (feet stay put)
+ARMS_WIDER = 1.15         # ... and it is at most this much wider (walking closer widens it too)
+ARMS_HOLD_S = 0.4         # ... for this long
+CLOSE_M = 0.7             # coming this close -> excited; step back past REARM_M to trigger again
+REARM_M = 0.9
 
 ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "robot_mood": (HEAD,)}
 
@@ -96,6 +103,11 @@ class Logic:
         self.phone_seen = False
         self.phone_sent_t = None
         self.mood = None              # last mood sent; None = never sent
+        self.usual = None             # (height, bottom, width) of the followed box, slowly averaged
+        self.arms_since = None        # when the box first looked like arms up
+        self.close_armed = True       # coming close counts again after stepping back
+        self.excited_until = -1.0
+        self.excited_why = None       # "arms up" or "came close", for the reactions page
 
     def update(self, frame):
         """Take one frame, return the events to send now (possibly none)."""
@@ -124,6 +136,10 @@ class Logic:
             self.followed = None
         elif not self.present:
             self.followed = None
+        if not people:
+            self.usual, self.arms_since = None, None
+        else:
+            self._excitement(t, person)
 
         # Phone: confirm fast (one sure frame, or PHONE_NEED weak ones), then hold steadily.
         best = self._phone_conf(objects, people)
@@ -156,6 +172,34 @@ class Logic:
                 self.mood = mood
         return events
 
+    def _excitement(self, t, person):
+        """Arms up (box suddenly taller, bottom steady) or coming close -> excited for EXCITED_S."""
+        xmin, ymin, xmax, ymax = person["box"]
+        height, width = ymax - ymin, xmax - xmin
+        if self.usual is None:
+            self.usual = (height, ymax, width)
+            return
+        usual_h, usual_bottom, usual_w = self.usual
+        if (height >= ARMS_TALLER * usual_h and abs(ymax - usual_bottom) <= ARMS_FEET
+                and width <= ARMS_WIDER * usual_w):
+            self.arms_since = self.arms_since if self.arms_since is not None else t
+            if t - self.arms_since >= ARMS_HOLD_S:
+                self._excite(t, "arms up")
+        else:
+            self.arms_since = None
+            self.usual = (0.9 * usual_h + 0.1 * height, 0.9 * usual_bottom + 0.1 * ymax, 0.9 * usual_w + 0.1 * width)
+        dist = person.get("dist_m")
+        if dist is not None:
+            if dist <= CLOSE_M and self.close_armed:
+                self.close_armed = False
+                self._excite(t, "came close")
+            elif dist >= REARM_M:
+                self.close_armed = True
+
+    def _excite(self, t, why):
+        self.excited_until = t + EXCITED_S
+        self.excited_why = why
+
     def _person_due(self, t):
         return self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
 
@@ -176,6 +220,8 @@ class Logic:
     def _mood(self, t):
         if self.phone_seen:
             return "angry"
+        if t < self.excited_until:
+            return "excited"
         if self.present:
             return "focused"
         last = max((s for s in (self.person_seen_t, self.phone_confirmed_t) if s is not None), default=None)

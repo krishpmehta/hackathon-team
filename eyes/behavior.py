@@ -34,10 +34,11 @@ MOOD_POSES = {
 # Lucy's moods, driven by the head daemon. Gaze comes with each event.
 DRIVE_POSES = {
     "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65),   # squinting, inner corners down
-    "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2),     # wide, happily curved
+    "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2, sparkle=1.0),   # wide, happily curved, sparkling
     "focused": Pose(upper=0.3, pupil=0.85),                 # slightly narrowed
 }
 DRIVE_STALE_S = 0.5
+EXCITED_PULSE = (0.15, 1.6)   # excited pupils grow and shrink by this share, this many times a second
 HAPPY_BLINK_S = 0.3
 NO_AUTO_BLINK = ("happy", "angry", "greet", "drive angry", "drive excited")
 MOOD_TTL = 30.0
@@ -192,11 +193,15 @@ class Behavior:
         self.blink_start, self.blink_len = now, length
 
     def _blinked(self, now):
+        pose = self.pose
+        if self.mode == "drive excited":                    # pulsing pupils
+            share, hz = EXCITED_PULSE
+            pose = _with(pose, pupil=pose.pupil * (1 + share * math.sin(2 * math.pi * hz * now)))
         t = (now - self.blink_start) / self.blink_len
         if not 0 <= t < 1:
-            return self.pose
+            return pose
         closed = 1 - abs(2 * t - 1)                         # close then reopen
-        return _with(self.pose, upper=self.pose.upper + (1.0 - self.pose.upper) * closed)
+        return _with(pose, upper=pose.upper + (1.0 - pose.upper) * closed)
 
 
 def _secs(event, key, default, longest=300.0):

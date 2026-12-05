@@ -170,6 +170,44 @@ class MoodTests(unittest.TestCase):
         self.assertEqual(self.moods(steady(3, [person(LEFT)])), [(0.0, "focused")])
 
 
+STAND = (0.35, 0.30, 0.60, 0.95)            # standing, head well below the top of the picture
+ARMS_UP = (0.35, 0.10, 0.60, 0.95)          # same person, arms up: taller, same bottom and width
+CLOSER = (0.25, 0.10, 0.75, 1.0)            # walked closer: taller but also much wider
+
+
+class ExcitedTests(unittest.TestCase):
+    def moods(self, frames):
+        return [(t, e["mood"]) for t, e in run(Logic(moods=True), frames) if e["type"] == "robot_mood"]
+
+    def test_arms_up_makes_excited_then_back(self):
+        frames = steady(2, [person(STAND, dist=2.0)]) + steady(1, [person(ARMS_UP, dist=2.0)], start=2.0) +             steady(6, [person(STAND, dist=2.0)], start=3.0)
+        got = self.moods(frames)
+        self.assertEqual([m for _, m in got], ["focused", "excited", "focused"])
+        self.assertAlmostEqual(got[1][0], 2.0 + 0.4, delta=0.1)          # after holding 0.4 s
+        self.assertAlmostEqual(got[2][0], 3.0 + 4.0, delta=0.1)          # 4 s after the arms come down
+
+    def test_brief_arm_flick_is_ignored(self):
+        frames = steady(2, [person(STAND, dist=2.0)]) + steady(0.2, [person(ARMS_UP, dist=2.0)], start=2.0) +             steady(2, [person(STAND, dist=2.0)], start=2.2)
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
+
+    def test_walking_closer_is_not_arms_up(self):
+        frames = steady(2, [person(STAND)]) + steady(2, [person(CLOSER)], start=2.0)
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
+
+    def test_coming_close_once_until_stepping_back(self):
+        frames = steady(1, [person(STAND, dist=2.0)]) + steady(6, [person(STAND, dist=0.6)], start=1.0) +             steady(1, [person(STAND, dist=1.5)], start=7.0) + steady(2, [person(STAND, dist=0.6)], start=8.0)
+        excited = [t for t, m in self.moods(frames) if m == "excited"]
+        self.assertEqual(len(excited), 2)
+        self.assertAlmostEqual(excited[0], 1.0, delta=0.1)
+        self.assertAlmostEqual(excited[1], 8.0, delta=0.1)
+
+    def test_phone_beats_excited(self):
+        frames = steady(2, [person(STAND, dist=2.0)]) +             steady(2, [person(ARMS_UP, dist=2.0), phone((0.45, 0.4, 0.5, 0.5), conf=0.8)], start=2.0)
+        got = [m for _, m in self.moods(frames)]
+        self.assertEqual(got[-1], "angry")
+        self.assertNotIn("excited", got)
+
+
 class RoutingTests(unittest.TestCase):
     def test_routes(self):
         self.assertEqual(set(targets({"type": "person"})), {HEAD, EYES})

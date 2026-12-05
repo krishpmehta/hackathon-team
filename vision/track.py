@@ -132,7 +132,9 @@ class Reactions:
     def update(self, frame, logic, events):
         now = time.strftime("%H:%M:%S")
         for e in events:
-            if e["type"] == "robot_mood":
+            if e["type"] == "robot_mood" and e["mood"] == "excited":
+                self.log.append(f"{now}  EXCITED ({logic.excited_why}) -> sparkling eyes, head bobs")
+            elif e["type"] == "robot_mood":
                 self.log.append(f"{now}  head mood -> {e['mood']}")
             elif e["type"] == "person" and not e["present"]:
                 self.log.append(f"{now}  person gone -> eyes idle")
@@ -147,6 +149,7 @@ class Reactions:
             "objects": frame.get("objects", []), "followed": logic.followed, "aim": logic.aim,
             "present": logic.present, "phone": logic.phone_seen, "mood": logic.mood,
             "eyes": "squinting at the phone" if logic.phone_seen else
+                    f"excited: wide, sparkling ({logic.excited_why})" if logic.mood == "excited" else
                     "watching you" if logic.present else "idle (blinking, looking around)",
             "sees": f"{people} {'person' if people == 1 else 'people'}, {phones} phone{'' if phones == 1 else 's'}",
             "latency_ms": None if logic.phone_latency is None else round(1000 * logic.phone_latency),
