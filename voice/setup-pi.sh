@@ -8,12 +8,24 @@ sudo apt-get install -y cmake build-essential libcurl4-openssl-dev curl ca-certi
 root="$HOME/.local/share/pi-voice"
 mkdir -p "$root/models"
 cd "$root"
+build_dir=build
+options=(-DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DLLAMA_CURL=OFF)
+if [[ $(getconf LONG_BIT) == 32 ]]; then
+  sudo apt-get install -y g++-aarch64-linux-gnu
+  build_dir=build-aarch64
+  arm_lib=/usr/aarch64-linux-gnu/lib
+  options+=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64
+    -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++
+    -DBUILD_SHARED_LIBS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--dynamic-linker=$arm_lib/ld-linux-aarch64.so.1,-rpath,$arm_lib")
+fi
 build() {
   local name=$1 tag=$2 target=$3
   if [[ ! -d $name ]]; then git clone --depth 1 --branch "$tag" "https://github.com/ggml-org/$name.git" "$name"; fi
   git -C "$name" describe --tags --exact-match | grep -Fx "$tag"
-  cmake -S "$name" -B "$name/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
-  cmake --build "$name/build" --config Release --target "$target" -j2
+  cmake -S "$name" -B "$name/$build_dir" "${options[@]}"
+  cmake --build "$name/$build_dir" --config Release --target "$target" -j4
+  mkdir -p "$root/bin"
+  ln -sfn "$root/$name/$build_dir/bin/$target" "$root/bin/$target"
 }
 build llama.cpp b6000 llama-server
 build whisper.cpp v1.7.6 whisper-server

@@ -4,7 +4,7 @@ Open the phone page, tap **Start recording**, speak, then tap **Finish question*
 
 ## Install on the Pi
 
-From this checkout on the Mac, copy the voice directory. These commands assume key or interactive SSH access and a Pi running 64-bit Raspberry Pi OS with internet access, sudo, and several GB of free disk space.
+From this checkout on the Mac, copy the voice directory. These commands assume key or interactive SSH access and a Pi 5 running Raspberry Pi OS with a 64-bit kernel with internet access, sudo, and several GB of free disk space.
 
 ```sh
 ssh bird@100.101.144.87 'mkdir -p ~/pi-voice'
@@ -20,7 +20,7 @@ python3 configure.py
 bash start-pi.sh
 ```
 
-Setup builds pinned releases of llama.cpp and whisper.cpp and downloads their models. Enter the key and an accessible voice ID at the Pi terminal. Start prints a temporary phone pairing code after both models are ready. Keep it running for the session. Ctrl-C stops the servers and clears phone conversation history. Each SSH chat has separate history.
+On a 32-bit armhf installation with a 64-bit kernel, setup uses the AArch64 cross-compiler and its runtime libraries. On a 64-bit installation it uses the native compiler. Setup builds pinned releases of llama.cpp and whisper.cpp and downloads their models. Enter the key and an accessible voice ID at the Pi terminal. Start prints a temporary phone pairing code after both models are ready. Keep it running for the session. Ctrl-C stops the servers and clears phone conversation history. Each SSH chat has separate history.
 
 ## Open on the phone
 

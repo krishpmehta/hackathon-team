@@ -8,9 +8,9 @@ pids=()
 cleanup() { for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-"$root/llama.cpp/build/bin/llama-server" -m "$root/models/qwen.gguf" --host 127.0.0.1 --port 8080 -c 2048 -t 4 >"$root/llama.log" 2>&1 &
+"$root/bin/llama-server" -m "$root/models/qwen.gguf" --host 127.0.0.1 --port 8080 -c 2048 -t 4 >"$root/llama.log" 2>&1 &
 pids+=("$!")
-"$root/whisper.cpp/build/bin/whisper-server" -m "$root/models/tiny.en.bin" --host 127.0.0.1 --port 8081 -t 4 >"$root/whisper.log" 2>&1 &
+"$root/bin/whisper-server" -m "$root/models/tiny.en.bin" --host 127.0.0.1 --port 8081 -t 4 >"$root/whisper.log" 2>&1 &
 pids+=("$!")
 for ((i=0;i<180;i++)); do
   for pid in "${pids[@]}"; do kill -0 "$pid" || { echo "Model server stopped. Check logs in $root"; exit 1; }; done
