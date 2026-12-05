@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05 20:05 CET] · Add five curved lashes to each eye and trigger camera excitement from proximity only · match the chosen eye reference and remove the arm-raise and dance reactions.
+
 - [2026-12-05] · Architecture: camera service → `main.py` state machine → `Servos.py` and `display.py`, all on the Pi, joined by MQTT topics (`cam/tracks`, `cam/status`, `robot/mood`, `robot/target`) · one program owns the robot's state, so the eyes and the arms cannot disagree; see architecture.md.
 - [2026-12-05] · Moods live in one head daemon (`head/headd.py`) that alone owns the servo bus and drives the eyes with `drive` events · one state machine and one writer means no conflicting moves, and the eyes stay in step with the head; the eyes fall back to their own rules within 0.5 s if it stops.
 - [2026-12-05] · Focused mode consumes the documented `person` event, with `head/track_face.py` as a stand-in producer · the vision tracker task is still open; any producer of that event drops in.
