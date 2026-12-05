@@ -212,6 +212,34 @@ class ExcitedTests(unittest.TestCase):
         frames = steady(1, [person(STAND, dist=1.0)]) + steady(2, [person(STAND, dist=None)], start=1.0)
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])   # no distance, but not filling
 
+    def sway(self, period, amplitude, seconds, start=0.0, dist=2.0, drift=0.0):
+        """Person box swaying side to side (a triangle wave), optionally drifting sideways."""
+        frames = []
+        for i in range(int(seconds * FPS)):
+            t = start + i / FPS
+            phase = (t / period) % 1
+            off = amplitude * (4 * phase - 1 if phase < 0.5 else 3 - 4 * phase) / 2 + drift * t
+            frames.append((round(t, 4), [person((0.35 + off, 0.3, 0.6 + off, 0.95), dist=dist)]))
+        return frames
+
+    def test_dancing_side_to_side(self):
+        frames = steady(1, [person(STAND, dist=2.0)]) + self.sway(0.8, 0.15, 3, start=1.0)
+        self.assertIn("excited", [m for _, m in self.moods(frames)])
+
+    def test_walking_across_is_not_dancing(self):
+        frames = [(i / FPS, [person((0.05 + i * 0.01, 0.3, 0.3 + i * 0.01, 0.95), dist=2.0)]) for i in range(60)]
+        frames += [((60 + i) / FPS, [person((0.65 - i * 0.004, 0.3, 0.9 - i * 0.004, 0.95), dist=2.0)])
+                   for i in range(30)]                                        # one turn only
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
+
+    def test_slow_swaying_and_jitter_are_not_dancing(self):
+        self.assertNotIn("excited", [m for _, m in self.moods(self.sway(5.0, 0.15, 10))])
+        self.assertNotIn("excited", [m for _, m in self.moods(self.sway(0.4, 0.03, 4))])
+
+    def test_dancing_while_walking_closer_is_not_dancing(self):
+        frames = [(t, [dict(o, dist_m=3.0 - t) for o in objs]) for t, objs in self.sway(0.8, 0.15, 2.5)]
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
+
     def test_phone_beats_excited(self):
         frames = steady(2, [person(STAND, dist=2.0)]) +             steady(2, [person(ARMS_UP, dist=2.0), phone((0.45, 0.4, 0.5, 0.5), conf=0.8)], start=2.0)
         got = [m for _, m in self.moods(frames)]

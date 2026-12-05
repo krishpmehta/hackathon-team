@@ -31,6 +31,10 @@ ARMS_TALLER = 1.2         # arms up: the followed box is this much taller than u
 ARMS_FEET = 0.05          # ... while its bottom moves less than this (feet stay put)
 ARMS_WIDER = 1.15         # ... and it is at most this much wider (walking closer widens it too)
 ARMS_HOLD_S = 0.4         # ... for this long
+DANCE_SWING = 0.05        # dancing: the box centre moves at least this share of the picture width ...
+DANCE_TURNS = 2           # ... and turns back this often (left-right-left) ...
+DANCE_WINDOW_S = 2.0      # ... within this long ...
+DANCE_DEPTH_M = 0.3       # ... without walking nearer or further by more than this
 CLOSE_M = 0.15            # this close -> excited; step back past REARM_M to trigger again
 REARM_M = 0.3
 FILL_W, FILL_H = 0.85, 0.9  # box this big with no distance = closer than the depth cameras can measure (~0.2 m)
@@ -108,7 +112,9 @@ class Logic:
         self.arms_since = None        # when the box first looked like arms up
         self.close_armed = True       # coming close counts again after stepping back
         self.excited_until = -1.0
-        self.excited_why = None       # "arms up" or "came close", for the reactions page
+        self.excited_why = None       # "arms up", "came close" or "dancing", for the reactions page
+        self.dance_dir, self.dance_ext = 0, None   # current direction (-1, 0, 1) and its furthest point
+        self.turns = []               # (t, dist_m) of recent direction changes
 
     def update(self, frame):
         """Take one frame, return the events to send now (possibly none)."""
@@ -139,6 +145,7 @@ class Logic:
             self.followed = None
         if not people:
             self.usual, self.arms_since = None, None
+            self.dance_dir, self.dance_ext, self.turns = 0, None, []
         else:
             self._excitement(t, person)
 
@@ -189,6 +196,7 @@ class Logic:
         else:
             self.arms_since = None
             self.usual = (0.9 * usual_h + 0.1 * height, 0.9 * usual_bottom + 0.1 * ymax, 0.9 * usual_w + 0.1 * width)
+        self._dancing(t, person)
         dist = person.get("dist_m")
         fills = width >= FILL_W and height >= FILL_H
         if (dist is not None and dist <= CLOSE_M) or (dist is None and fills):
@@ -197,6 +205,25 @@ class Logic:
                 self._excite(t, "came close")
         elif (dist is not None and dist >= REARM_M) or not fills:
             self.close_armed = True
+
+    def _dancing(self, t, person):
+        """Side to side: the box centre turns back DANCE_TURNS times within DANCE_WINDOW_S."""
+        cx = (person["box"][0] + person["box"][2]) / 2
+        if self.dance_ext is None:
+            self.dance_ext = cx
+            return
+        if self.dance_dir == 0:
+            if abs(cx - self.dance_ext) >= DANCE_SWING:
+                self.dance_dir, self.dance_ext = (1 if cx > self.dance_ext else -1), cx
+        elif (cx - self.dance_ext) * self.dance_dir > 0:
+            self.dance_ext = cx                                      # still going the same way
+        elif abs(cx - self.dance_ext) >= DANCE_SWING:                # turned back far enough
+            self.dance_dir, self.dance_ext = -self.dance_dir, cx
+            self.turns.append((t, person.get("dist_m")))
+        self.turns = [(tt, d) for tt, d in self.turns if t - tt <= DANCE_WINDOW_S]
+        dists = [d for _, d in self.turns if d is not None]
+        if len(self.turns) >= DANCE_TURNS and (not dists or max(dists) - min(dists) <= DANCE_DEPTH_M):
+            self._excite(t, "dancing")
 
     def _excite(self, t, why):
         self.excited_until = t + EXCITED_S
