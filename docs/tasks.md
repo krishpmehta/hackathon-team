@@ -14,3 +14,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · Tamanna · feat/vision
 
 - [x] Add curved eyelashes and remove arm-raise and dance excitement triggers · eyes/vision · fix/eyes-and-gesture-rules
+- [x] Wing and neck mood gestures driven by robot/mood and robot/target (see servos/README.md) · Ishan · feat/servos

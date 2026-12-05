@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · For anything about servos, Ishan's [servos/README.md](../servos/README.md) is correct: IDs 2/4 wings and 3 neck, moods `idle`/`happy`/`focused`/`angry` over MQTT `robot/mood` and `robot/target`. It replaces the entry below that gives `head/headd.py` the servo bus; `head/` must be brought in line (its IDs 1/2 and socket moods clash) · Krish's call: one servo spec, so two programs never fight over the bus or ID 2.
+
 - [2026-12-05 20:05 CET] · Add five curved lashes to each eye and trigger camera excitement from proximity only · match the chosen eye reference and remove the arm-raise and dance reactions.
 
 - [2026-12-05] · Architecture: camera service → `main.py` state machine → `Servos.py` and `display.py`, all on the Pi, joined by MQTT topics (`cam/tracks`, `cam/status`, `robot/mood`, `robot/target`) · one program owns the robot's state, so the eyes and the arms cannot disagree; see architecture.md.
