@@ -4,6 +4,7 @@ Every note, one line each. Read this, then only what your task needs.
 
 - [brief.md](brief.md) — the challenge, judging criteria, our idea in 5 lines, the demo in one sentence.
 - [architecture.md](architecture.md) — the parts, the APIs between them, the data model, who owns each part.
+- [hardware.md](hardware.md) — hardware and tools on hand, quantities, and parts to get.
 - [decisions.md](decisions.md) — dated decision log, newest first.
 - [tasks.md](tasks.md) — the task list: task · owner · branch.
 - [handoffs/](handoffs/) — one note per agent session that stopped mid-task.
