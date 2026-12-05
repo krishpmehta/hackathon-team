@@ -19,7 +19,7 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 | Mood | Entry gesture | While it lasts |
 |---|---|---|
 | `angry` | One big, fast flap (5° → 26° → 5°) | Still |
-| `happy` | Three flaps, full range | Small neck wiggle (±6°) |
+| `happy` | Three flaps, full range | Still |
 | `focused` | 3 small slow flaps (5° to 12°), then wings rest | Neck follows `robot/target` within ±20° |
 | `idle` | Wings to rest | Slow look-around (±30°) |
 
