@@ -83,6 +83,39 @@ class EyeRenderer:
         y -= pose.lower * 0.55 * self.r * (1 - u * u)                     # arch upward: happy crescent
         return y
 
+    def _draw_lashes(self, draw, pose):
+        """Five individually curled lashes, drawn against a rounded upper lid."""
+        r = self.r
+        outward = -self.inner
+
+        def lash_line(u):
+            x = self.cx + outward * r * u
+            rim = math.sqrt(max(0, 1 - u * u))
+            # Reserve space above the open eye; squinting reveals the tilted lid.
+            arc = -0.62 + 0.60 * u * u - 0.60 * abs(pose.tilt)
+            y = max(self.cy + r * arc, self._upper_edge(pose, x))
+            return min(y, self._lower_edge(pose, x), self.cy + r * rim)
+
+        edge = [(self.cx + outward * r * i / 40, lash_line(i / 40))
+                for i in range(-40, 41)]
+        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=(110, 82, 61))
+        draw.line(edge, fill=LID_EDGE, width=max(1, round(1.7 * self.ss)))
+
+        for u, bend, rise in ((0.09, 0.07, 0.34), (0.25, 0.12, 0.35),
+                              (0.43, 0.15, 0.32), (0.60, 0.16, 0.27),
+                              (0.75, 0.14, 0.21)):
+            x, y = self.cx + outward * r * u, lash_line(u)
+            outer, inner = [], []
+            for step in range(17):
+                t = step / 16
+                # Bow outward through the middle and turn back gently at the tip.
+                px = x + outward * r * bend * (2.9 * t - 2.0 * t * t)
+                py = y - r * rise * t
+                half = r * 0.020 * (1 - t) ** 0.65
+                outer.append((px + half, py))
+                inner.append((px - half, py))
+            draw.polygon(outer + inner[::-1], fill=(31, 17, 10))
+
     def render(self, pose):
         img = Image.new("RGB", self.big, SCLERA)
         d = ImageDraw.Draw(img)
@@ -106,6 +139,7 @@ class EyeRenderer:
         if pose.lower > 0.02:
             d.line(bottom, fill=LID_EDGE, width=width)
 
+        self._draw_lashes(d, pose)
         img = Image.composite(img, self.outside, self.mask)
         if self.ss > 1:
             img = img.reduce(self.ss)
