@@ -1,6 +1,21 @@
 # Talk to the Raspberry Pi
 
-On the phone page, enter the pairing code. Type a question and tap **Send**, or tap **Start recording**, speak, and tap **Finish question**. The Pi transcribes English with Whisper tiny.en, generates a reply with Qwen2.5 1.5B Q4_K_M, and sends the reply text to ElevenLabs. The phone plays the returning audio. Pair a Bluetooth speaker with the phone to try it as the output. The phone OS selects the microphone. Verify the input with a short recording if the box has its own mic.
+Open the full demo invite on your phone. Type a question and tap **Send**, or tap **Start recording**, allow microphone access, then tap **Finish question**. The invite grants access automatically. If you open the bare site address, the page asks for the pairing code.
+
+## Where each part runs
+
+| Component | Where it runs | What it does |
+|---|---|---|
+| Phone browser | Your phone | Shows the conversation, records microphone audio as WAV, sends typed or spoken questions, and plays the reply. A Bluetooth speaker paired with the phone can play the reply. The phone chooses the active microphone. |
+| Voice app | Raspberry Pi 5 | Serves the page and API, checks pairing, and keeps recent conversation turns in memory for each browser session. Refreshing starts a new conversation. |
+| Speech recognition | Raspberry Pi 5 | Whisper tiny.en, through `whisper.cpp`, transcribes English audio locally. Typed questions skip transcription. |
+| Reply generation | Raspberry Pi 5 | Qwen2.5 1.5B Q4_K_M, through `llama.cpp`, generates replies locally using recent conversation turns. |
+| Voice synthesis | ElevenLabs | The Pi sends generated reply text to ElevenLabs. ElevenLabs returns speech audio, which the Pi relays to the browser. |
+| Public HTTPS link | Cloudflare and the Mac | Cloudflare provides the HTTPS address. The temporary connector runs on the Mac and sends requests through its SSH tunnel to the Pi. |
+
+The browser sends recordings and typed questions to the Pi through Cloudflare when guests use the public link. The models run on the Pi. Spoken replies require the Pi's internet connection and working ElevenLabs credentials. The temporary public link also needs the Mac, its SSH tunnel, and the Cloudflare connector to stay online. If speech synthesis fails after the Pi generates a reply, the browser can still show the reply text.
+
+The Pi was tested with a recorded question followed by a typed follow-up. It transcribed the recording, recalled the name, and returned ElevenLabs audio. The public link was also tested with a typed question. Microphone and Bluetooth playback on a physical iPhone still need a device check. [Deployment and test notes](../docs/handoffs/feat-pi-voice.md)
 
 ## Install on the Pi
 

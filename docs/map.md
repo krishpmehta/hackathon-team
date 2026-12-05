@@ -10,5 +10,5 @@ Every note, one line each. Read this, then only what your task needs.
 - [handoffs/](handoffs/) — one note per agent session that stopped mid-task.
 - [pitch.md](pitch.md) — demo script and slide outline.
 - [playbook.html](playbook.html) — how this team builds. For humans; open in a browser.
-- [Voice bench](../voice/README.md) — Pi setup, phone microphone and playback, Mac launcher, and acceptance run.
+- [Voice bench](../voice/README.md) — where each component runs, phone invites, Pi setup, and acceptance checks.
 - [Voice demo issues](voice-issues.md) — phone access, recording failure, typed input, and acceptance checks.

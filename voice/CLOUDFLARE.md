@@ -1,8 +1,10 @@
 # Share the Pi voice app over HTTPS
 
-Run the voice app and `cloudflared` on the same Pi. A named Cloudflare Tunnel gives the browser a stable HTTPS address while the Pi runs Qwen and Whisper and requests speech audio from ElevenLabs. Both typed and recorded questions require the pairing code. A Cloudflare account with an active domain is required. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
+The temporary demo uses a Cloudflare Quick Tunnel on the Mac. It forwards to the Pi voice app over SSH. The public URL depends on both processes running on the Mac. Guests open the full invite and can send typed or recorded questions immediately.
 
-## Set up the tunnel
+To give the app a stable hostname and remove the Mac from the request path, set up a named Cloudflare Tunnel and run `cloudflared` on the same Pi as the voice app. A named tunnel requires a Cloudflare account with an active domain. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
+
+## Set up a named tunnel
 
 1. Start the voice app using the [Pi setup instructions](README.md). On the Pi, `curl -fsS http://127.0.0.1:8765/ >/dev/null` should succeed once both models are ready.
 2. In the Cloudflare dashboard, open **Networking → Tunnels** and create a tunnel called `pi-voice`.
@@ -33,13 +35,19 @@ For a deployment that survives SSH disconnects, run `cloudflared` as a service a
    curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://voice.example.com/turn
    ```
 
-3. Enter the pairing code from the Pi and submit a short typed question. Verify that the reply appears and the audio plays. Then allow microphone access, record a short follow-up, and verify an on-screen transcript and audible reply.
+3. Open a complete invite and submit a short typed question. Verify that the reply appears and the audio plays. Then allow microphone access, record a short follow-up, and verify an on-screen transcript and audible reply.
 4. Check that the browser receives events while the reply is being generated. Cloudflare Tunnel uses the `text/event-stream` response content type to identify live streams. Quick Tunnels do not support server-sent events. [Tunnel streaming troubleshooting](https://developers.cloudflare.com/tunnel/troubleshooting/) · [Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-Share the HTTPS URL and give the pairing code privately to the people using the demo. Restarting the voice app issues a new code. Keep the Cloudflare connector token on the Pi.
+Share the full invitation with the people using the demo. Keep the named tunnel connector token on the Pi.
 
 ## Send a link guests can open directly
 
 Append `/join/PAIRING_CODE` to the HTTPS hostname and replace `PAIRING_CODE` with the current code. The browser uses the invitation automatically, and guests can copy the full link from the address bar. Share the complete invitation with your demo guests. A Pi voice service restart revokes earlier invitations.
+
+For the temporary deployment using the `pi-voice-bench` service, retrieve the current code from your Mac:
+
+```sh
+ssh bird@100.101.144.87 'sudo journalctl _SYSTEMD_USER_UNIT=pi-voice-bench.service -o cat --no-pager | grep "^Phone pairing code:" | tail -1'
+```
 
 A Cloudflare Quick Tunnel provides a temporary HTTPS address for testing without a domain. On a Quick Tunnel the browser uses newline-delimited JSON, which Cloudflare can buffer until the answer finishes. Use a named tunnel for a stable hostname and live audio streaming.
