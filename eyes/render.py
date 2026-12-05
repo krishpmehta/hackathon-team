@@ -11,6 +11,8 @@ BACKGROUND = (0, 0, 0)          # outside the opening
 SCLERA = (28, 16, 6)            # inside the opening, behind the iris
 IRIS_OUTER = (150, 70, 0)
 IRIS_INNER = (255, 176, 20)
+RED_OUTER = (120, 0, 0)         # angry iris
+RED_INNER = (255, 40, 20)
 PUPIL = (8, 4, 2)
 LID = (70, 50, 36)
 LID_EDGE = (20, 12, 6)
@@ -31,6 +33,7 @@ class Pose:
     pupil: float = 1.0    # pupil scale
     squint: float = 0.0   # 0 .. 1, lower lid rises in a flat, tense line (angry squint, not a smile)
     sparkle: float = 0.0  # 0 .. 1, bigger highlight plus a second small one (excited)
+    red: float = 0.0      # 0 .. 1, iris fades from amber to red (angry)
 
     def eased(self, target, alpha):
         return Pose(*(a + (b - a) * alpha for a, b in zip(self.astuple(), target.astuple())))
@@ -52,21 +55,31 @@ class EyeRenderer:
         ImageDraw.Draw(self.mask).ellipse(self._box(self.cx, self.cy, self.r), fill=255)
         self.outside = Image.new("RGB", self.big, BACKGROUND)
         self.iris = self._iris_sprite(round(self.r * IRIS))
+        self.iris_red = self._iris_sprite(round(self.r * IRIS), RED_OUTER, RED_INNER)
+        self.blends = {}                  # red amount in 5 % steps -> blended iris, made once each
+
+    def _iris_for(self, red):
+        step = round(max(0.0, min(1.0, red)) * 20)
+        if step == 0:
+            return self.iris
+        if step not in self.blends:
+            self.blends[step] = Image.blend(self.iris, self.iris_red, step / 20)
+        return self.blends[step]
 
     @staticmethod
     def _box(x, y, r):
         return (x - r, y - r, x + r, y + r)
 
     @staticmethod
-    def _iris_sprite(r):
-        """Radial amber gradient with a dark limbal ring, drawn once."""
+    def _iris_sprite(r, outer=IRIS_OUTER, inner=IRIS_INNER):
+        """Radial gradient (amber by default) with a dark limbal ring, drawn once."""
         img = Image.new("RGBA", (2 * r + 1, 2 * r + 1), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         steps = 24
         for i in range(steps):
             t = i / (steps - 1)
             rr = round(r * (1 - t * 0.85))
-            colour = tuple(round(o + (n - o) * t ** 0.7) for o, n in zip(IRIS_OUTER, IRIS_INNER))
+            colour = tuple(round(o + (n - o) * t ** 0.7) for o, n in zip(outer, inner))
             d.ellipse((r - rr, r - rr, r + rr, r + rr), fill=colour + (255,))
         d.ellipse((0, 0, 2 * r, 2 * r), outline=(60, 25, 0, 255), width=max(2, r // 14))
         return img
@@ -94,7 +107,8 @@ class EyeRenderer:
         ix = round(self.cx + max(-1, min(1, pose.gx)) * GAZE * r)
         iy = round(self.cy + max(-1, min(1, pose.gy)) * GAZE * r)
         ir = self.iris.width // 2
-        img.paste(self.iris, (ix - ir, iy - ir), self.iris)
+        iris = self._iris_for(pose.red)
+        img.paste(iris, (ix - ir, iy - ir), iris)
         pr = ir * PUPIL_R * max(0.3, pose.pupil)
         d.ellipse(self._box(ix, iy, pr), fill=PUPIL)
         hr = ir * 0.13 * (1 + 0.8 * max(0.0, pose.sparkle))

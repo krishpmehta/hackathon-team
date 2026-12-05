@@ -139,7 +139,7 @@ class Reactions:
             elif e["type"] == "person" and not e["present"]:
                 self.log.append(f"{now}  person gone -> eyes idle")
         if logic.phone_seen and not self.state.get("phone"):
-            self.log.append(f"{now}  PHONE -> eyes squint ({1000 * logic.phone_latency:.0f} ms)")
+            self.log.append(f"{now}  PHONE -> eyes turn red and squint ({1000 * logic.phone_latency:.0f} ms)")
         if logic.present and not self.state.get("present"):
             self.log.append(f"{now}  person -> eyes greet, then follow")
         self.log = self.log[-12:]
@@ -148,7 +148,7 @@ class Reactions:
         self.state = {
             "objects": frame.get("objects", []), "followed": logic.followed, "aim": logic.aim,
             "present": logic.present, "phone": logic.phone_seen, "mood": logic.mood,
-            "eyes": "squinting at the phone" if logic.phone_seen else
+            "eyes": "RED and squinting at the phone" if logic.phone_seen else
                     f"excited: wide, sparkling ({logic.excited_why})" if logic.mood == "excited" else
                     "watching you" if logic.present else "idle (blinking, looking around)",
             "sees": f"{people} {'person' if people == 1 else 'people'}, {phones} phone{'' if phones == 1 else 's'}",

@@ -17,7 +17,7 @@ POSES = {
     "idle":      Pose(upper=0.18),
     "greet":     Pose(upper=-0.06, pupil=0.75),
     "attentive": Pose(upper=0.08),
-    "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85, squint=0.65),   # phone: squint from above and below
+    "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85, squint=0.65, red=1.0),   # phone: red squint
     "happy":     Pose(upper=0.05, lower=0.85),
     "listening": Pose(upper=0.0, pupil=1.1),
     "thinking":  Pose(upper=0.38, gx=0.7, gy=-0.1),
@@ -33,7 +33,7 @@ MOOD_POSES = {
 }
 # Lucy's moods, driven by the head daemon. Gaze comes with each event.
 DRIVE_POSES = {
-    "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65),   # squinting, inner corners down
+    "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65, red=1.0),   # red, squinting, corners down
     "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2, sparkle=1.0),   # wide, happily curved, sparkling
     "focused": Pose(upper=0.3, pupil=0.85),                 # slightly narrowed
 }
