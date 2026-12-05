@@ -31,8 +31,9 @@ ARMS_TALLER = 1.2         # arms up: the followed box is this much taller than u
 ARMS_FEET = 0.05          # ... while its bottom moves less than this (feet stay put)
 ARMS_WIDER = 1.15         # ... and it is at most this much wider (walking closer widens it too)
 ARMS_HOLD_S = 0.4         # ... for this long
-CLOSE_M = 0.7             # coming this close -> excited; step back past REARM_M to trigger again
-REARM_M = 0.9
+CLOSE_M = 0.15            # this close -> excited; step back past REARM_M to trigger again
+REARM_M = 0.3
+FILL_W, FILL_H = 0.85, 0.9  # box this big with no distance = closer than the depth cameras can measure (~0.2 m)
 
 ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "robot_mood": (HEAD,)}
 
@@ -189,12 +190,13 @@ class Logic:
             self.arms_since = None
             self.usual = (0.9 * usual_h + 0.1 * height, 0.9 * usual_bottom + 0.1 * ymax, 0.9 * usual_w + 0.1 * width)
         dist = person.get("dist_m")
-        if dist is not None:
-            if dist <= CLOSE_M and self.close_armed:
+        fills = width >= FILL_W and height >= FILL_H
+        if (dist is not None and dist <= CLOSE_M) or (dist is None and fills):
+            if self.close_armed:
                 self.close_armed = False
                 self._excite(t, "came close")
-            elif dist >= REARM_M:
-                self.close_armed = True
+        elif (dist is not None and dist >= REARM_M) or not fills:
+            self.close_armed = True
 
     def _excite(self, t, why):
         self.excited_until = t + EXCITED_S
