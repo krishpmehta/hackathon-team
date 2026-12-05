@@ -2,6 +2,9 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Keep one local main branch and one working copy, with GitHub feature branches preserved · user-requested repository cleanup.
+- [2026-12-05] · Document current socket components alongside the proposed MQTT integration and missing camera adapter · make checkout setup and remaining work explicit.
+
 - [2026-12-05] · For anything about servos, Ishan's [servos/README.md](../servos/README.md) is correct: IDs 2/4 wings and 3 neck, moods `idle`/`happy`/`focused`/`angry` over MQTT `robot/mood` and `robot/target`. It replaces the entry below that gives `head/headd.py` the servo bus; `head/` must be brought in line (its IDs 1/2 and socket moods clash) · Krish's call: one servo spec, so two programs never fight over the bus or ID 2.
 
 - [2026-12-05 20:05 CET] · Add five curved lashes to each eye and trigger camera excitement from proximity only · match the chosen eye reference and remove the arm-raise and dance reactions.
@@ -14,5 +17,4 @@ Newest first. One line each: time · decision · why.
 - [2026-12-05] · Eyes run as their own Pi process (`eyes/eyesd.py`) fed by JSON datagrams on a Unix socket · producers never block, and the eyes keep animating while Whisper and Qwen are busy.
 - [2026-12-05] · Eye emotions come from fixed rules (pat → phone → conversation → greeting/tracking → idle), not an emotion model · cheap: 2–4 % of one Pi core; no measurable effect on voice latency.
 - [2026-12-05] · The phone page reports recording start and audible playback to `POST /eyes` · only the browser knows when Cloudflare-buffered audio is actually heard.
-- [14:20] · [Use SQLite] · [no time for Postgres setup]
 - Use the phone microphone and speaker for the first live conversation. Keep Whisper and Qwen on the Pi and use ElevenLabs for the robot voice. A paired Bluetooth box can use the same phone interface.

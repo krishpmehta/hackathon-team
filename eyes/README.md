@@ -1,11 +1,11 @@
 # Owl eyes
 
-Two animated eyes on the [ST7735R TFTs](../docs/eye-displays.md). They react on their own to idle time, people, phones, pats and conversation. Animated lids stand in for eyebrows. One daemon process drives both panels from one animation clock at 20 FPS. Other programs send it small events over a local socket and never wait for it.
+Two animated eyes on the [ST7735R TFTs](../docs/eye-displays.md). They react on their own to idle time, people, phones, pats and conversation. Five long, curved lashes on each upper lid mirror across the beak and move with the lid. One daemon process drives both panels from one animation clock at 20 FPS. Other programs send it small events over a local socket and never wait for it.
 
 | Situation | Eyes | Priority |
 |---|---|---|
-| Lucy's mood (from the [head daemon](../head/README.md)) | Angry, excited or focused, with the gaze in step with the head | 0 (overrides all) |
-| Pat | Lower lids rise into happy crescents for 1.5 s, then a slow blink | 1 (highest) |
+| Mood drive event (from the earlier [head daemon](../head/README.md)) | Angry, excited or focused, with the gaze in step with the head | 0 (overrides all) |
+| Pat | Lower lids rise into happy crescents for 1.5 s, then a slow blink | 1 |
 | Phone raised | Inner upper-lid corners drop toward the beak, mirrored; direct stare; no blinking | 2 |
 | Conversation | Listening: wide and centred. Thinking: squint and glance aside. Speaking: look back, showing the reply's mood (happy, curious, annoyed, sad or neutral) and holding it 2.5 s after the reply ends | 3 |
 | Person present | Widen once in greeting, then an attentive gaze that shifts slightly with the person | 4 |
@@ -13,9 +13,12 @@ Two animated eyes on the [ST7735R TFTs](../docs/eye-displays.md). They react on 
 
 When a higher-priority situation ends, the eyes return to the next one that is still active. Every situation expires on its own: a phone after 1.5 s without a sighting, a person after 2 s, a voice state after its timeout. A crashed tracker or a closed browser therefore lets the eyes settle back to idle.
 
+The camera tracker requests excitement for four seconds when a person comes within 0.15 m, or fills the frame while depth is unavailable. Raising arms and dancing have been removed as excitement triggers. A phone reaction takes priority over excitement. The earlier head daemon converts tracker moods to eye `drive` events. The MQTT eye adapter is pending integration.
+
 ## Run on the Pi
 
 ```sh
+ssh bird@100.101.144.87 'mkdir -p ~/owl-eyes/sequences'
 scp eyes/*.py eyes/config.json bird@100.101.144.87:~/owl-eyes/
 scp eyes/sequences/*.jsonl bird@100.101.144.87:~/owl-eyes/sequences/
 ssh bird@100.101.144.87
@@ -43,9 +46,10 @@ If the angry lids slope the wrong way once mounted, swap `inner` for both eyes.
 
 ## Preview without hardware
 
-On any machine with Pillow:
+From the repository root on any machine with Pillow installed:
 
 ```sh
+cd eyes
 python3 eyesd.py --replay sequences/demo.jsonl --sim demo.gif --small --sheet demo.png
 ```
 
@@ -61,13 +65,12 @@ Producers call `client.send(event)`. It sends one JSON datagram to `$XDG_RUNTIME
 | `{"type": "phone", "seen": true}` | Phone raised. Repeat while seen; it expires 1.5 s after the last one. |
 | `{"type": "pat"}` | Touch on the head. |
 | `{"type": "voice", "state": "listening" \| "thinking" \| "speaking" \| "idle", "delay_s": 0, "for_s": 20}` | Conversation state. `delay_s` starts it later, for example when queued audio becomes audible. `for_s` overrides the timeout (listening 62 s, thinking 120 s, speaking 20 s). |
-
 | `{"type": "drive", "mood": "angry" \| "excited" \| "focused" \| "none", "gx": 0.2, "gy": 0.0, "blink": true}` | From `head/headd.py` only, at 20 Hz while a mood is active. Sets the expression and gaze in step with the head; `blink` gives one happy blink. Expires 0.5 s after the last one; `"none"` hands back at once. |
 | `{"type": "mood", "mood": "happy" \| "curious" \| "annoyed" \| "sad" \| "neutral"}` | Mood of the reply being spoken. The voice app sends it; a new listening or thinking state clears it. |
 
 Any event may carry `for_s` to change its expiry, up to 300 s. From the command line: `python3 client.py '{"type":"pat"}'`.
 
-The voice app already sends conversation events. The phone page reports recording start, audible playback (including Cloudflare buffering) and the end of playback through `POST /eyes`. The Pi switches to thinking as soon as a turn arrives, so typed questions go straight to thinking. The reply's mood comes from Qwen: a llama.cpp grammar makes every reply start with a tag such as `[sad]`, which is stripped before speech. Clear words in the question take priority (for example "died" → sad, "thank you" → happy, insults → annoyed), and the model alone cannot make the owl annoyed. `sudo journalctl _SYSTEMD_USER_UNIT=owl-eyes.service -o cat -f` shows every expression change. Tracking and touch producers still need to be written. Until then, `sequences/demo.jsonl` stands in for them, and `replay.py` accepts other recorded sequences in the same format.
+The voice app already sends conversation events. The phone page reports recording start, audible playback (including Cloudflare buffering) and the end of playback through `POST /eyes`. The Pi switches to thinking as soon as a turn arrives, so typed questions go straight to thinking. The reply's mood comes from Qwen: a llama.cpp grammar makes every reply start with a tag such as `[sad]`, which is stripped before speech. Clear words in the question take priority (for example "died" → sad, "thank you" → happy, insults → annoyed), and the model alone cannot make the owl annoyed. `sudo journalctl _SYSTEMD_USER_UNIT=owl-eyes.service -o cat -f` shows every expression change. `vision/track.py` sends person and phone events from a camera adapter or recorded frames. The deployed camera adapter still needs to be added to this checkout. Physical touch input remains pending. `sequences/demo.jsonl` and `replay.py` provide a sensor-free demonstration.
 
 ## Tests
 

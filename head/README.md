@@ -1,4 +1,6 @@
-# Head and moods
+# Earlier head controller
+
+This implementation uses a separate socket protocol and servo mapping. For the assembled robot, use [servos/README.md](../servos/README.md), which defines wings on IDs 2/4 and the neck on ID 3. This controller must be reconciled with that mapping before hardware use. Its `drive` events document the current eye mood interface.
 
 Lucy has three moods, shown through the neck and the eyes together. One daemon, `headd.py`, runs a single mood state machine ([moods.py](moods.py)) at 50 Hz. Every tick it produces a head target and an eye expression. The head target goes through speed and acceleration limits ([motion.py](motion.py)) to the two STS3215 servos. The eye expression goes to the [eye daemon](../eyes/README.md) as a `drive` event. Because both come from the same tick, the eyes stay in step with the head.
 
@@ -46,7 +48,7 @@ Log: `sudo journalctl _SYSTEMD_USER_UNIT=owl-head.service -o cat -f`.
 
 ### Face tracking for focused mode
 
-[track_face.py](track_face.py) is a stand-in tracker: OAK-D face detection that sends `person` events to the head and the eyes. Any producer of the same event can replace it, such as the planned tracker in `vision/`. It runs in the camera container:
+[track_face.py](track_face.py) is a stand-in tracker: OAK-D face detection that sends `person` events to the head and the eyes. Any producer of the same event can replace it, such as `vision/track.py`. It runs in the camera container:
 
 ```sh
 cp ~/owl-head/track_face.py ~/oak/

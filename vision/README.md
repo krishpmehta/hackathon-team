@@ -1,6 +1,6 @@
 # OAK-D Lite camera on the Pi
 
-The robot's camera is a Luxonis **OAK-D-LITE-AF**: one autofocus colour camera (`CAM_A`) and two mono cameras for depth (`CAM_B`, `CAM_C`). Its Myriad X chip supports on-camera inference. The person and phone detector is still planned. Camera code uses the `depthai` library and runs in a 64-bit Docker container on the Pi.
+The robot's camera is a Luxonis **OAK-D-LITE-AF**: one autofocus colour camera (`CAM_A`) and two mono cameras for depth (`CAM_B`, `CAM_C`). Its Myriad X chip supports on-camera inference. Person and phone event rules are implemented in `logic.py` and consumed by `track.py`. The deployed camera adapter (`camera.py`) has not yet been added to this checkout. Camera code uses the `depthai` library and runs in a 64-bit Docker container on the Pi.
 
 ## Why a container
 
@@ -62,9 +62,33 @@ cameras: ['CAM_A', 'CAM_B', 'CAM_C']
 received 148 colour frames in 5 s (29.6 fps)
 ```
 
-## Next
+## Tracking and reactions
 
-A detection script that finds a person and a phone, sends `person` (with normalised `x`, `y`) and `phone` events to the eyes, and sends `main.py` the per-frame packet below. `main.py` decides the robot's state and drives the head and both hands. See the event list in [eyes/README.md](../eyes/README.md#events).
+`logic.py` selects a person, aims near their face, and confirms phones using confidence thresholds and short detection history. A phone must appear within an expanded person box under the default `hand` rule. The alternative `any` rule accepts phones anywhere.
+
+The tracker requests excitement for four seconds when someone comes within 0.15 m, or fills at least 85% of the image width and 90% of its height while depth is unavailable. Arm raising and side-to-side dancing have been removed as triggers. Phone anger takes priority, followed by proximity excitement and person focus.
+
+Replay the included recordings from the repository root without a camera.
+
+```sh
+python3 vision/replay.py vision/runs/phone_in_hand.jsonl --moods
+```
+
+For live tracking, `track.py` requires a `camera.py` module exposing `frames(view_port=...)`. This adapter exists on the deployed Pi and still needs to be added to the repository. On that prepared Pi, from `~/oak`, run:
+
+```sh
+bash run.sh python3 track.py --moods --view 8090 --reactions 8091
+```
+
+Port 8090 serves the camera image. Port 8091 serves reaction status. To view the camera on a Mac, forward a free local port in a separate terminal.
+
+```sh
+ssh -N -L 8768:127.0.0.1:8090 bird@100.101.144.87
+```
+
+Then open `http://localhost:8768/`. Keep the camera process and tunnel running.
+
+The current tracker sends Unix socket events. The MQTT packet and coordinator described below are the proposed integration contract.
 
 ## Vision outputs for main.py
 
@@ -102,7 +126,7 @@ Each packet is one UTF-8 JSON object:
 | Timestamp and counter | Forward DepthAI frame metadata as nonnegative integers. `capture_us` is microseconds on the Pi's monotonic clock and `frame` is the source sequence number. Gaps can indicate skipped frames. |
 | Loss and errors | A tracker can report a lost ID. An empty array on a healthy frame signals no current detections. `status` other than `ok` signals a camera fault. `main.py` needs a receive timeout: no packet for that long means the camera service is down. |
 
-Both programs run on the same Pi. The camera service publishes each packet to the MQTT topic `cam/tracks` on the broker on the Pi, and a heartbeat to `cam/status` at 1 Hz ([architecture](../docs/architecture.md)). `run.sh` uses the host network, so the container reaches the broker on `localhost`. Camera and `main.py` share one clock, so `capture_us` gives the real age of each packet.
+Both programs run on the same Pi. The proposed camera service will publish each packet to the MQTT topic `cam/tracks` on the broker on the Pi, and a heartbeat to `cam/status` at 1 Hz ([architecture](../docs/architecture.md)). `run.sh` uses the host network, so the container reaches the broker on `localhost`. Camera and `main.py` share one clock, so `capture_us` gives the real age of each packet.
 
 ### Camera and sensor inputs for head and hand motion
 
@@ -120,7 +144,7 @@ The planned demo uses continuous position updates for head tracking and discrete
 ```text
 You're responsible for the motion side of our owl robot. Everything runs on one Raspberry Pi 5: the camera service, main.py (the state logic), the eye displays and the servo control. No microcontroller is in the loop. The Pi drives Feetech STS3215 bus servos through a Waveshare serial bus servo driver board. Your task is to turn camera observations and physical sensor inputs into coordinated motion of the head, left hand and right hand.
 
-The Luxonis OAK-D-LITE-AF connects to the Pi over USB. Camera code runs in a 64-bit Docker container on the Pi; main.py runs on the Pi host. The person detector, tracker and the camera-service-to-main.py packet still need to be implemented. The colour-only test measured 29.6 fps. Tracking rate and end-to-end latency are unknown.
+The Luxonis OAK-D-LITE-AF connects to the Pi over USB. Camera code runs in a 64-bit Docker container on the Pi; main.py runs on the Pi host. The tracker rules exist in vision/logic.py. The deployed camera adapter must be committed, and the camera-service-to-main.py MQTT publisher and coordinator remain pending. The colour-only test measured 29.6 fps. Tracking rate and end-to-end latency are unknown.
 
 The camera service sends main.py one UTF-8 JSON object per frame. It publishes to the MQTT topic cam/tracks on a broker on the Pi, plus a 1 Hz heartbeat on cam/status. main.py publishes robot/mood (on change, retained) and robot/target (10-30 Hz) for the servos and the eyes. Example:
 

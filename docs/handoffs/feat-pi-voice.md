@@ -1,5 +1,7 @@
 # Raspberry Pi voice bench
 
+Historical handoff. For current behavior and remaining work, use the [documentation map](../map.md) and [task list](../tasks.md).
+
 Deployed to `bird@100.101.144.87:~/pi-voice`. The Pi 5 has an AArch64 kernel with an armhf userland. Qwen and Whisper run as AArch64 binaries using the cross-toolchain runtime. Both model checksums matched the publishers' digests. Both servers and the phone backend run in the transient user service `pi-voice-bench`.
 
 Five synthetic WAV turns passed through the real loopback phone endpoint. Whisper transcribed “My name is Maya” and “What is my name?” correctly. Qwen answered “Your name is Maya” on all three follow-ups. From transcription start to the first generated phrase the five readings were 4.94, 4.64, 4.90, 5.22 and 5.39 seconds. Five automated tests passed on the Pi.
