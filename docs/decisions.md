@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Servos follow the face: `eyes/eyesd.py` announces its current mode and the person's x on `owl-servos.sock`, and `Servos.py --face` maps it to Ishan's four moods (`face_mood()`); expressions unchanged · Krish asked that wing and neck emotions always match the eyes; the eyes already decide the emotion, so one source of truth, and `--face` replaces MQTT input until `main.py` exists.
+
 - [2026-12-05] · Share a two-lid squint between focused drive events and person tracking · keep an attentive expression while the owl follows someone.
 
 - [2026-12-05] · Keep one local main branch and one working copy, with GitHub feature branches preserved · user-requested repository cleanup.

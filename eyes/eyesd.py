@@ -19,11 +19,28 @@ import time
 from PIL import Image, ImageDraw
 
 from behavior import Behavior
-from client import socket_path
+from client import send, socket_path
 from render import EyeRenderer, Pose
 import st7735
 
 EYES = ("left", "right")
+ANNOUNCE_S = 0.1          # tell the servos what the face shows this often (and on every change)
+
+
+def servos_socket_path():
+    """Where servos/Servos.py --face listens. Same rules as the eye socket."""
+    if os.environ.get("OWL_SERVOS_SOCK"):
+        return os.environ["OWL_SERVOS_SOCK"]
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and os.path.isdir(runtime):
+        return os.path.join(runtime, "owl-servos.sock")
+    return f"/tmp/owl-servos-{os.getuid()}.sock"
+
+
+def face_event(brain, now):
+    """What the eyes show, for the servos: the situation name and the person's x, if any."""
+    x = brain.person[0] if now < brain.person_until else None
+    return {"type": "face", "mode": brain.mode, "x": x}
 
 
 def open_socket(path):
@@ -70,6 +87,8 @@ def run_hardware(config, fps, stats):
     last = {n: None for n in EYES}
     last_key = None
     shown_mode = None
+    servos_path = servos_socket_path()
+    announced, next_announce = None, 0.0
     running = True
 
     def stop(*_):
@@ -95,6 +114,9 @@ def run_hardware(config, fps, stats):
         if stats and brain.mode != shown_mode:
             shown_mode = brain.mode
             print("eyes: now", shown_mode, flush=True)
+        if brain.mode != announced or now >= next_announce:
+            send(face_event(brain, now), servos_path)  # never blocks; a no-op without the servos
+            announced, next_announce = brain.mode, now + ANNOUNCE_S
         key = tuple(round(v, 3) for v in pose.astuple())
         jobs = []
         if key != last_key:                          # a settled face costs nothing

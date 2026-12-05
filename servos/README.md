@@ -25,6 +25,32 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 A new mood interrupts the current gesture. On exit the wings go to 5°, the neck to centre, and torque turns off.
 
+## Follow the face (`--face`)
+
+With `--face`, the servos take their mood from the eyes instead of MQTT, so wings and neck always match the face. `eyes/eyesd.py` sends what it shows every 0.1 s and on every change: `{"type": "face", "mode": "tracking", "x": 0.3}` to `$XDG_RUNTIME_DIR/owl-servos.sock` (override with `OWL_SERVOS_SOCK`). `x` is the person's position, or `null` when nobody is tracked. The eyes' expressions do not change.
+
+| Face shows (eyes mode) | Servo mood |
+|---|---|
+| `idle` | `idle` |
+| `happy` (pat), `speaking happy`, `after happy`, `drive excited` | `happy` |
+| `angry` (phone), `speaking annoyed`, `after annoyed`, `drive angry` | `angry` |
+| `greet`, `tracking`, `listening`, `thinking`, `speaking`, `speaking`/`after` `curious`, `sad` or `neutral`, `drive focused` | `focused` |
+
+An unknown mode maps to `idle`. If the eyes go quiet for 2 s, the servos return to `idle`. `face_mood()` in `Servos.py` holds the mapping.
+
+On the Pi it runs as the user service [owl-servos.service](owl-servos.service), from `~/owl-servos` with a venv that has `feetech-servo-sdk`:
+
+```sh
+mkdir -p ~/owl-servos && cd ~/owl-servos
+python3 -m venv --system-site-packages venv && venv/bin/pip install feetech-servo-sdk
+cp owl-servos.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now owl-servos
+```
+
+Log: `sudo journalctl _SYSTEMD_USER_UNIT=owl-servos.service -o cat -f`. Stopping the service rests the servos and turns torque off. Tests: `python3 -m unittest discover -s servos -v` from the repository root.
+
+Neck sign, measured on the robot 2026-12-05: −20° turns the neck left. Check that focused following turns toward the person; flip `NECK_DIR` if it turns away.
+
 ## Topics
 
 - `robot/mood`: `idle`, `happy`, `focused` or `angry`

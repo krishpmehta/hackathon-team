@@ -7,15 +7,23 @@ Listens on MQTT (see docs/architecture.md):
 Each mood plays a one-time entry gesture, then loops its steady motion.
 A new mood interrupts whatever is playing.
 
+Or follows the face (--face): the eye daemon announces what the eyes show,
+and face_mood() turns that into one of the four moods, so wings and neck
+always match the eyes.
+
 Run:
   python Servos.py --test          type moods by hand, no MQTT needed (laptop)
   python Servos.py --demo          plays every mood once, then exits
   python Servos.py                 normal mode: MQTT broker on localhost
+  python Servos.py --face --port /dev/ttyACM0   (on the Pi) follow the eyes
   python Servos.py --port /dev/ttyACM0   (on the Pi)
 """
 import argparse
 import json
+import os
 import random
+import signal
+import socket
 import threading
 import time
 
@@ -285,6 +293,87 @@ def run_keyboard(player):
             player.set_mood(line)
 
 
+# Face situation (eyes/behavior.py mode) -> servo mood. The eyes decide; the servos follow.
+FACE_MOODS = {
+    "idle": "idle",
+    "happy": "happy",          # pat: happy crescents
+    "angry": "angry",          # phone glare
+    "greet": "focused",        # someone arrived: the eyes widen, the neck turns to them
+    "tracking": "focused",
+    "listening": "focused",
+    "thinking": "focused",
+    "speaking": "focused",
+}
+REPLY_MOODS = {"happy": "happy", "annoyed": "angry",
+               "curious": "focused", "sad": "focused", "neutral": "focused"}
+DRIVE_MOODS = {"angry": "angry", "excited": "happy", "focused": "focused"}
+FACE_STALE_S = 2.0         # no word from the eyes this long -> idle
+
+
+def face_mood(mode):
+    """Map what the eyes show to one of MOODS."""
+    mode = str(mode or "").strip().lower()
+    kind, _, detail = mode.partition(" ")
+    if kind == "drive":
+        return DRIVE_MOODS.get(detail, "idle")
+    if kind in ("speaking", "after") and detail:
+        return REPLY_MOODS.get(detail, "focused")
+    return FACE_MOODS.get(mode, "idle")
+
+
+def face_socket_path():
+    if os.environ.get("OWL_SERVOS_SOCK"):
+        return os.environ["OWL_SERVOS_SOCK"]
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and os.path.isdir(runtime):
+        return os.path.join(runtime, "owl-servos.sock")
+    return f"/tmp/owl-servos-{os.getuid()}.sock"
+
+
+def handle_face(player, data):
+    """One datagram from the eyes: {"type": "face", "mode": "tracking", "x": 0.3 | null}."""
+    try:
+        event = json.loads(data)
+        if not isinstance(event, dict) or event.get("type") != "face":
+            return False
+        player.set_mood(face_mood(event.get("mode")))
+        player.set_target(event.get("x"))
+        return True
+    except (ValueError, TypeError):
+        print(f"bad face event: {data[:80]!r}")
+        return False
+
+
+def run_face(player, path=None):
+    path = path or face_socket_path()
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sock.bind(path)
+    os.chmod(path, 0o600)
+    sock.settimeout(0.5)
+    print(f"following the face on {path}")
+    last = time.monotonic()
+    try:
+        while True:
+            try:
+                if handle_face(player, sock.recv(4096)):
+                    last = time.monotonic()
+            except socket.timeout:
+                pass
+            if time.monotonic() - last > FACE_STALE_S:
+                player.set_mood("idle")          # the eyes went quiet: settle down
+                player.set_target(None)
+    finally:
+        sock.close()
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
 def run_demo(player):
     for mood, seconds in (("happy", 6), ("angry", 3), ("focused", 4), ("idle", 6)):
         player.set_mood(mood)
@@ -304,8 +393,13 @@ def main():
     ap.add_argument("--host", default=MQTT_HOST)
     ap.add_argument("--test", action="store_true", help="type moods by hand, no MQTT")
     ap.add_argument("--demo", action="store_true", help="play every mood once")
+    ap.add_argument("--face", action="store_true", help="follow the eye daemon instead of MQTT")
     args = ap.parse_args()
     MQTT_HOST = args.host
+
+    def on_term(*_):
+        raise KeyboardInterrupt          # systemd stop: still rest the servos and turn torque off
+    signal.signal(signal.SIGTERM, on_term)
 
     bus = Bus(args.port)
     player = MoodPlayer(bus)
@@ -315,6 +409,8 @@ def main():
             run_keyboard(player)
         elif args.demo:
             run_demo(player)
+        elif args.face:
+            run_face(player)
         else:
             run_mqtt(player)
     except KeyboardInterrupt:
