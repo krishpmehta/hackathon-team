@@ -27,8 +27,8 @@ PHONE_REPEAT_S = 0.2      # phone events while seen (the eyes drop it 1.5 s afte
 HAND_WIDEN = 0.20         # person box grown by 20 % (10 % per side) for the "hand" rule
 NEUTRAL_AFTER_S = 3.0     # nobody this long -> mood neutral
 EXCITED_S = 4.0           # an excited moment lasts this long (a phone still wins)
-CLOSE_M = 0.30            # this close -> excited; step back past REARM_M to trigger again
-REARM_M = 0.45
+CLOSE_M = 0.60            # this close -> excited; step back past REARM_M to trigger again
+REARM_M = 0.75
 FILL_W, FILL_H = 0.85, 0.9  # box this big with no distance = closer than the depth cameras can measure (~0.2 m)
 
 ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "robot_mood": (HEAD,)}

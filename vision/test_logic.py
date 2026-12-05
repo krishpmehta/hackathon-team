@@ -194,14 +194,14 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_coming_really_close_once_until_stepping_back(self):
-        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.5)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
+        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=1.0)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
         excited = [t for t, m in self.moods(frames) if m == "excited"]
         self.assertEqual(len(excited), 2)                            # not again while staying close
         self.assertAlmostEqual(excited[0], 1.0, delta=0.01)          # instant
         self.assertAlmostEqual(excited[1], 7.0, delta=0.01)
 
     def test_arms_length_is_not_close(self):
-        frames = steady(3, [person(FULL, dist=0.45)]) + steady(3, [person(STAND, dist=0.4)], start=3.0)
+        frames = steady(3, [person(FULL, dist=0.9)]) + steady(3, [person(STAND, dist=0.8)], start=3.0)
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_too_close_to_measure_counts_when_box_fills_picture(self):
