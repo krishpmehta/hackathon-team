@@ -8,6 +8,7 @@ Every note, one line each. Read this, then only what your task needs.
 - [Eye displays](eye-displays.md) — Raspberry Pi 5 wiring for both displays and the four demo moments.
 - [Owl eyes](../eyes/README.md) — eye daemon: expressions, priorities, event protocol, calibration, Pi measurements.
 - [handoffs/feat-owl-eyes.md](handoffs/feat-owl-eyes.md) — what the eyes still need on the mounted robot and a real phone.
+- [Head and moods](../head/README.md) — angry/excited/focused mood state machine, neck servos, manual mood control, face tracking stand-in.
 - [decisions.md](decisions.md) — dated decision log, newest first.
 - [tasks.md](tasks.md) — the task list: task · owner · branch.
 - [handoffs/](handoffs/) — one note per agent session that stopped mid-task.

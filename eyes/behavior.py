@@ -1,6 +1,8 @@
 """Decide where the eyes look and how the lids sit. Pure logic with an injected clock.
 
-Priority: pat -> phone -> voice -> greeting/tracking -> idle. While the owl speaks,
+Priority: drive -> pat -> phone -> voice -> greeting/tracking -> idle. A "drive"
+event comes from the head daemon's mood state machine (head/moods.py), which sets
+the expression and gaze in step with the head; it expires within 0.5 s unless renewed. While the owl speaks,
 the reply's mood (from the voice app) shapes the speaking pose. Every situation
 expires on its own, so when a higher one ends the next still-active one shows,
 and a vanished producer lets the eyes settle back to idle.
@@ -29,10 +31,20 @@ MOOD_POSES = {
     "sad":     Pose(upper=0.32, tilt=-0.45, gy=0.35),
     "neutral": POSES["speaking"],
 }
+# Lucy's moods, driven by the head daemon. Gaze comes with each event.
+DRIVE_POSES = {
+    "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8),       # narrowed, inner corners down
+    "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2),     # wide, happily curved
+    "focused": Pose(upper=0.3, pupil=0.85),                 # slightly narrowed
+}
+DRIVE_STALE_S = 0.5
+HAPPY_BLINK_S = 0.3
+NO_AUTO_BLINK = ("happy", "angry", "greet", "drive angry", "drive excited")
 MOOD_TTL = 30.0
 MOOD_LINGER_S = 2.5       # the mood stays briefly after the reply ends
 # How quickly each mode's pose is reached (1/s); higher is snappier.
-SPEED = {"happy": 14, "angry": 12, "greet": 16, "idle": 4}
+SPEED = {"happy": 14, "angry": 12, "greet": 16, "idle": 4,
+         "drive angry": 12, "drive excited": 14, "drive focused": 12}
 DEFAULT_SPEED = 9
 
 PAT_S = 1.5
@@ -53,6 +65,7 @@ class Behavior:
         self.mode = "idle"
         self.last = now
         self.pat_until = -1.0
+        self.drive, self.drive_until = None, -1.0   # (mood, gx, gy) from the head daemon
         self.phone_until = -1.0
         self.voice = None            # (state, start, until)
         self.voice_next = None       # a delayed voice state, e.g. speaking when playback starts
@@ -69,7 +82,16 @@ class Behavior:
     # Events ---------------------------------------------------------------
     def handle(self, event, now):
         kind = event.get("type")
-        if kind == "pat":
+        if kind == "drive":
+            mood = event.get("mood")
+            if mood not in DRIVE_POSES:
+                self.drive_until = -1.0                   # "none": back to the eyes' own rules
+                return
+            self.drive = (mood, _clamp(event.get("gx", 0.0)), _clamp(event.get("gy", 0.0)))
+            self.drive_until = now + _secs(event, "for_s", DRIVE_STALE_S)
+            if event.get("blink"):
+                self._blink(now, HAPPY_BLINK_S)
+        elif kind == "pat":
             self.pat_until = now + _secs(event, "for_s", PAT_S)
         elif kind == "phone":
             seen = event.get("seen", True)
@@ -111,6 +133,9 @@ class Behavior:
             self.voice = None
         if self.mood and now >= self.mood[1]:
             self.mood = None
+        if now < self.drive_until:
+            mood, gx, gy = self.drive
+            return "drive " + mood, _with(DRIVE_POSES[mood], gx=gx, gy=gy)
         if now < self.pat_until:
             return "happy", POSES["happy"]
         if now < self.phone_until:
@@ -155,7 +180,7 @@ class Behavior:
         self.pose = self.pose.eased(target, alpha)
 
         if now >= self.next_blink:
-            if mode not in ("happy", "angry", "greet"):    # hold the stare and the smile
+            if mode not in NO_AUTO_BLINK:                  # hold the stare and the smile
                 self._blink(now, BLINK_S)
                 if self.rng.random() < 0.1:
                     self.next_blink = now + BLINK_S + 0.12
