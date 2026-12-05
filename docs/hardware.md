@@ -7,7 +7,7 @@
 
 ## Cameras and sensors
 
-- Luxonis OAK-D Lite depth camera
+- Luxonis OAK-D-LITE-AF depth camera, autofocus colour ([Pi setup](../vision/README.md)). Needs a USB data cable; some of our USB-C cables only charge.
 - Boardoza BNO055 9-axis IMU
 - DFRobot SEN0487 MEMS microphone module
 - Joy-it SensorKit X40

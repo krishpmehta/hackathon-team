@@ -8,4 +8,5 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [ ] Verify live Pi conversation, phone playback and five-turn latency · voice · feat/pi-voice
 - [x] Animated owl eyes on both TFTs with expression rules and voice timing · eyes · feat/owl-eyes
 - [ ] Calibrate eye openings to the CAD face and check readability on the mounted robot · eyes · feat/owl-eyes
-- [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · vision · —
+- [x] Connect the OAK-D-LITE-AF to the Pi and run depthai in a 64-bit container (see vision/README.md) · Tamanna · feat/vision
+- [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · Tamanna · feat/vision

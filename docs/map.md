@@ -14,4 +14,5 @@ Every note, one line each. Read this, then only what your task needs.
 - [pitch.md](pitch.md) — demo script and slide outline.
 - [playbook.html](playbook.html) — how this team builds. For humans; open in a browser.
 - [Voice bench](../voice/README.md) — where each component runs, phone invites, Pi setup, and acceptance checks.
+- [OAK-D camera](../vision/README.md) — connecting the OAK-D-LITE-AF to the Pi, the 64-bit depthai container, and running camera code.
 - [Voice demo issues](voice-issues.md) — phone access, recording failure, typed input, and acceptance checks.

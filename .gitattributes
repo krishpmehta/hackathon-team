@@ -1,0 +1,4 @@
+# Scripts and config copied to the Pi must keep Linux line endings.
+*.sh    text eol=lf
+*.py    text eol=lf
+*.rules text eol=lf
