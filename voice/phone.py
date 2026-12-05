@@ -275,6 +275,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", int(os.getenv("VOICE_HTTP_PORT", "8765"))), Handler)
     print("Phone pairing code:", TOKEN, flush=True)
     server.serve_forever()

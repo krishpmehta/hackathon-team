@@ -2,6 +2,12 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Start TTS at the opening clause or six complete words and schedule incoming PCM for recorded questions on the phone. Keep the saved reply for playback recovery.
+
+- [2026-12-06] · Stage the all-local voice profile alongside the live QR service. Use Qwen as the low-latency baseline and offer Llama 3B for stronger follow-ups. See [Pi comparison](handoffs/local-voice.md).
+
+- [2026-12-05] · Send voice turns after 1.2 seconds of quiet following sustained sound. Visitors can tap Send now when background noise keeps the microphone active.
+
 - [2026-12-05] · Servo gestures run twice as fast (`TEMPO` 0.5) and sweep the full wing range, 5° to 26°; `sad` keeps its slow pace · Krish wants the owl more expressive; full-range sweeps are capped at the servos' top speed (300°/s), so big moves cannot go faster than the hardware.
 
 - [2026-12-05] · Servos have four states: `happy` (happy/excited), `angry`, `sad` (nobody there) and `idle`, the null state whenever none of the others applies; `focused` is folded into `idle` · Krish's call: four basic states are easier to read on the robot than a separate focused mode.

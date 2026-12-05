@@ -15,6 +15,15 @@ def clip(amplitude):
 
 
 class ConversationTests(unittest.TestCase):
+    def test_fresh_install_uses_piper_and_preserves_legacy_voice(self):
+        with patch.dict(robot.os.environ, {}, clear=True):
+            self.assertEqual(robot.tts_provider(), "piper")
+            robot.os.environ.update(ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="voice")
+            self.assertEqual(robot.tts_provider(), "elevenlabs")
+            robot.os.environ["VOICE_TTS"] = "piper"
+            with patch.object(robot, "local_phrase", return_value=b"pcm"):
+                self.assertEqual(b"".join(robot.stream_phrase("Hello")), b"pcm")
+
     def test_model_context_retry(self):
         import urllib.error
         error = urllib.error.HTTPError("http://localhost", 400, "Bad request", {}, io.BytesIO(b"context size exceeded"))
@@ -26,6 +35,10 @@ class ConversationTests(unittest.TestCase):
     def test_silence(self):
         self.assertFalse(robot.has_audio(clip(0)))
         self.assertTrue(robot.has_audio(clip(400)))
+        # A WAV recorded to a pipe can declare 0xffffffff until its length is known.
+        streamed = bytearray(clip(400))
+        streamed[40:44] = b"\xff" * 4
+        self.assertTrue(robot.has_audio(streamed))
 
     def test_turn_survives_tts_failure(self):
         history, events, prompts = [], [], []
@@ -89,6 +102,24 @@ class MoodTests(unittest.TestCase):
                 robot.turn("When do owls wake up?", [], lambda event: None,
                            lambda phrase, started: spoken.append(phrase))
             self.assertEqual(spoken, expected)
+
+    def test_first_speech_starts_while_model_is_generating(self):
+        import threading
+        first = threading.Event()
+        spoken = []
+
+        def generate(messages):
+            yield "[curious] Owls use their eyes and ears to"
+            self.assertTrue(first.wait(1), "first words held until generation finished")
+            yield " find prey."
+
+        def speak(phrase, started):
+            spoken.append(phrase)
+            first.set()
+
+        with patch.dict(robot.os.environ, VOICE_EARLY_CLAUSE="1"), patch.object(robot, "generate", generate):
+            robot.turn("How do owls hunt?", [], lambda event: None, speak)
+        self.assertEqual(spoken, ["Owls use their eyes and ears", "to find prey."])
 
     def test_untagged_reply_still_works(self):
         events = []

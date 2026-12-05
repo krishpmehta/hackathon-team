@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $(uname -sm) == 'Linux aarch64' ]] || { echo "Use a 64-bit Raspberry Pi OS installation"; exit 1; }
+voice_dir=$(cd "$(dirname "$0")" && pwd)
 free -h
 df -h "$HOME"
 sudo apt-get update
-sudo apt-get install -y cmake build-essential libcurl4-openssl-dev curl ca-certificates git python3 alsa-utils espeak-ng
+sudo apt-get install -y cmake build-essential libcurl4-openssl-dev curl ca-certificates git python3 alsa-utils espeak-ng ffmpeg
 root="$HOME/.local/share/pi-voice"
 mkdir -p "$root/models"
 cd "$root"
@@ -37,3 +38,4 @@ fetch() {
 }
 fetch qwen.gguf https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
 fetch tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+bash "$voice_dir/setup-local.sh" "${1:-qwen}"

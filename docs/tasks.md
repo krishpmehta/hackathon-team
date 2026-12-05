@@ -29,3 +29,7 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Give Lucy a distinct owl personality and refresh the phone interface · voice · main
 - [x] Add quick randomized left and right looks during active interactions without a phone · eyes · main
 - [x] Play short Lucy jokes on the paired phone when the camera detects a phone · voice · main
+
+- [x] Refresh Lucy’s phone dashboard with a live mic meter and pause-to-send · voice · main
+- [x] Stage Piper and compare local Qwen and Llama 3B on the demo Pi · voice · main
+- [x] Stream spoken replies on the live QR demo from the opening phrase and retain replay · voice · main

@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1a120f">
+<meta name="theme-color" content="#141714">
 <title>Talk to Lucy</title>
 <style>
 :root {
   color-scheme: dark;
-  --background: #1a120f;
-  --panel: #2a1c16;
-  --edge: #5a3b2a;
+  --background: #141714;
+  --panel: #232823;
+  --edge: #444a3e;
   --text: #fff4e5;
-  --muted: #ddc1a8;
+  --muted: #c0c6b7;
   --accent: #ffc476;
   --accent-ink: #2b170d;
   --error: #ffb89f;
@@ -20,9 +20,10 @@
 }
 * { box-sizing: border-box; }
 body {
+  min-height: 100svh;
   margin: 0;
   color: var(--text);
-  background: radial-gradient(ellipse at top, #392419 0, var(--background) 32rem);
+  background: radial-gradient(ellipse at top, #273028 0, var(--background) 32rem);
 }
 main {
   max-width: 39rem;
@@ -37,24 +38,51 @@ header {
   gap: .85rem;
   margin-block-end: 1.25rem;
 }
-.lucy-eyes {
+.owl {
+  position: relative;
   display: flex;
-  flex: 0 0 auto;
-  gap: .22rem;
-  padding: .62rem .52rem;
-  border: 1px solid var(--edge);
-  border-radius: 1rem;
-  background: #261811;
+  justify-content: center;
+  align-items: center;
+  isolation: isolate;
+  width: 10.5rem;
+  height: 7rem;
+  margin: .4rem auto;
+  border-radius: 48% 48% 52% 52%;
+  background: linear-gradient(165deg, #777e63, #464e3c 55%, #353d31);
+  box-shadow: inset 0 -4px 0 #161c1640;
 }
-.lucy-eyes span {
-  width: 1.12rem;
-  height: 1.12rem;
+.owl::before, .owl::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -.35rem;
+  width: 40%;
+  height: 55%;
+  background: #666f56;
+  clip-path: polygon(0 0, 100% 48%, 20% 100%);
+}
+.owl::before { left: 0; }
+.owl::after { right: 0; transform: scaleX(-1); }
+.owl i {
+  width: 42%;
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 30%, #fff2d6 0 8%, transparent 10%),
-    radial-gradient(circle, #24150e 0 34%, #ffc476 37%, #b77132 68%, #6c3e24 72%);
+  background: radial-gradient(circle at 42% 38%, #fff8df 0 6%, transparent 7%),
+    radial-gradient(circle, #211e16 0 25%, #f6bd63 27% 44%, #bf924e 46% 49%, #ece0b9 51%, #a9ac8e 73%);
 }
+.owl b {
+  position: absolute;
+  top: 54%;
+  width: 12%;
+  height: 23%;
+  background: #e2a853;
+  clip-path: polygon(0 10%, 50% 0, 100% 10%, 50% 100%);
+}
+[data-state="processing"] .owl i { transform: scaleY(.78); }
+[data-state="speaking"] .owl b { animation: chirp .4s ease-in-out infinite alternate; }
+@keyframes chirp { to { transform: scaleY(.6); } }
 h1 {
-  font-size: clamp(1.75rem, 7vw, 2.8rem);
+  font: 500 clamp(2rem, 7vw, 3rem)/1.1 Georgia, serif;
   font-weight: 680;
   letter-spacing: -.06em;
   line-height: 1.05;
@@ -68,8 +96,8 @@ input {
   min-height: 3rem;
   padding: .65rem .85rem;
   color: var(--text);
-  background: #211612;
-  border: 1px solid #987052;
+  background: #202520;
+  border: 1px solid #686f5f;
   border-radius: .75rem;
 }
 input::placeholder { color: #d5b79e; }
@@ -95,10 +123,10 @@ button:not(:disabled):active { transform: scale(.97); }
   display: grid;
   justify-items: center;
   gap: .85rem;
-  padding: 1.35rem 1rem 1rem;
+  padding: clamp(1.25rem, 4vw, 2rem) 1rem;
   border: 1px solid var(--edge);
   border-radius: 1.25rem;
-  background: var(--panel);
+  background: radial-gradient(ellipse at 50% 20%, #414b38, #252e24 58%, #222820);
   text-align: center;
 }
 .wave {
@@ -106,8 +134,8 @@ button:not(:disabled):active { transform: scale(.97); }
   gap: clamp(.3rem, 1.6vw, .55rem);
   align-items: center;
   justify-content: center;
-  height: 3.75rem;
-  color: #c89770;
+  height: 1.15rem;
+  color: #a4ae95;
   transition: color .25s ease;
 }
 .wave span {
@@ -123,7 +151,7 @@ button:not(:disabled):active { transform: scale(.97); }
 .wave span:nth-child(4), .wave span:nth-child(6) { --height: 83%; --delay: -.33s; }
 .wave span:nth-child(5) { --height: 100%; --delay: -.08s; }
 [data-state="listening"] .wave, [data-state="speaking"] .wave { color: var(--accent); }
-[data-state="listening"] .wave span { animation: waveform .95s var(--delay) ease-in-out infinite alternate; }
+[data-state="listening"] .wave span { transform: scaleY(var(--mic-level, .15)); }
 [data-state="speaking"] .wave span { animation: waveform .62s var(--delay) ease-in-out infinite alternate; }
 [data-state="processing"] .wave span, [data-state="preparing"] .wave span {
   animation: waiting 1.2s var(--delay) ease-in-out infinite alternate;
@@ -133,14 +161,14 @@ button:not(:disabled):active { transform: scale(.97); }
 #status { min-height: 1.5rem; color: var(--muted); overflow-wrap: anywhere; }
 [data-state="error"] #status, [data-state="notice"] #status { color: var(--error); }
 #play-reply, #retry, #discard, #send {
-  background: #422b20;
+  background: #343b31;
   color: var(--text);
-  border-color: #987052;
+  border-color: #686f5f;
 }
 #play-reply:hover, #retry:hover, #discard:hover, #send:not(:disabled):hover {
   background: #583926;
 }
-#talk { width: 100%; max-width: 22rem; min-height: 3.25rem; }
+#talk { border-radius: 2rem; width: 100%; max-width: 22rem; min-height: 3.25rem; }
 [data-state="listening"] #talk { color: #3a1c13; background: var(--error); }
 .composer {
   display: grid;
@@ -166,7 +194,7 @@ h2 { font-size: 1rem; font-weight: 680; }
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.message.user { justify-self: end; background: #432b1f; }
+.message.user { justify-self: end; background: #333e31; }
 .message.pi { justify-self: start; }
 .message strong { display: block; font-size: .8125rem; color: var(--accent); }
 details { margin-block-start: .8rem; color: var(--muted); font-size: .875rem; }
@@ -189,10 +217,9 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
 <body>
 <main id="app" data-state="ready">
   <header>
-    <div class="lucy-eyes" aria-hidden="true"><span></span><span></span></div>
     <div>
-      <h1>Talk to Lucy</h1>
-      <p>Hi, I’m Lucy. What’s on your mind?</p>
+      <h1>Lucy the Owl</h1>
+      <p>What would you like to ask me?</p>
     </div>
   </header>
 
@@ -202,13 +229,14 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
   </div>
 
   <section class="voice" aria-label="Voice controls">
+    <div class="owl" aria-hidden="true"><i></i><i></i><b></b></div>
     <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-    <p id="status" role="status">Ready</p>
+    <p id="status" role="status">Ready when you are</p>
     <div id="retry-controls" hidden>
       <button id="retry" type="button">Retry question</button>
       <button id="discard" type="button">Discard</button>
     </div>
-    <button id="talk" type="button">Start recording</button>
+    <button id="talk" type="button">Talk to Lucy</button>
     <button id="play-reply" type="button" hidden>Play reply</button>
   </section>
 
@@ -400,7 +428,7 @@ function setState(state, label) {
   code.readOnly = busy();
   message.readOnly = busy();
   talk.disabled = busy() && state !== 'listening';
-  talk.textContent = state === 'listening' ? 'Finish recording' : 'Start recording';
+  talk.textContent = state === 'listening' ? 'Send now' : 'Talk to Lucy';
   updateSend();
 }
 
@@ -520,6 +548,7 @@ async function submit(body, contentType, token, started) {
       case 'reply_delta':
         if (!replyContent && !event.text.trim()) break;
         firstText ??= (performance.now() - started) / 1000;
+        if (!replyContent && app.dataset.state === 'processing') setState('processing', 'Lucy is answering…');
         replyContent ??= appendMessage('Lucy', '');
         replyContent.append(event.text);
         if (!scrollPending) {
@@ -535,7 +564,6 @@ async function submit(body, contentType, token, started) {
         const bytes = Uint8Array.from(decoded, ch => ch.charCodeAt(0));
         parts.push(bytes);
         byteCount += bytes.length;
-        if (isVoice) break;
         if (audioUnavailable || ctx?.state !== 'running') {
           audioUnavailable = true;
           break;
@@ -621,7 +649,7 @@ async function submit(body, contentType, token, started) {
   eyes('idle');
   if (byteCount >= 2) prepareReplay(parts, byteCount);
   else audioUnavailable = true;
-  if (replayUrl && (isVoice || audioUnavailable)) {
+  if (replayUrl && (firstAudio === undefined || audioUnavailable)) {
     await playSavedReply(() => {
       if ([upload, transcription, reply.first_phrase_s].every(Number.isFinite)) {
         const playback = (performance.now() - started) / 1000;
@@ -641,6 +669,7 @@ function releaseMic() {
 }
 
 async function finishRecording(token) {
+  if (app.dataset.state !== 'listening') return;
   const started = performance.now();
   setState('processing', 'Sending recording…');
   eyes('thinking');
@@ -652,6 +681,7 @@ async function finishRecording(token) {
       releaseMic();
     }
     setAudioSession('playback');
+    resumeAudio().catch(() => {});
     await submit(body, 'audio/wav', token, started);
   } catch (error) {
     eyes('idle');
@@ -726,9 +756,14 @@ talk.addEventListener('click', async () => {
     const audioReady = resumeAudio().then(() => true, () => false);
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (!await audioReady) throw Error('Audio could not start');
-    recording = await startCapture(ctx, stream);
+    app.style.setProperty('--mic-level', '.15');
+    recording = await startCapture(ctx, stream, (rms, paused) => {
+      if (app.dataset.state !== 'listening') return;
+      app.style.setProperty('--mic-level', Math.min(1, .15 + rms * 8));
+      if (paused) finishRecording(token);
+    });
     timer = setTimeout(() => finishRecording(token), 59000);
-    setState('listening', 'Lucy is listening…');
+    setState('listening', 'Listening · Pause to send');
     eyes('listening');
   } catch (error) {
     releaseMic();

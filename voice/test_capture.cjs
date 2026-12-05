@@ -74,3 +74,17 @@ test('capture flushes the last microphone samples into a mono PCM WAV', async ()
   assert.deepEqual([8236, 8238, 8240].map(offset => wav.readInt16LE(offset)),
     [16384, 32767, -32768]);
 });
+
+test('pause detection ignores initial quiet and short noises, then waits for a full pause', () => {
+  const {createPauseDetector} = loadScript('capture.js', {});
+  const detect = createPauseDetector();
+  const feed = (level, frames) => Array.from({length: frames}, () => detect(level, 0.02));
+  assert.ok(feed(0.001, 100).every(result => !result));
+  feed(0.12, 2);
+  assert.ok(feed(0.001, 100).every(result => !result));
+  feed(0.08, 20);
+  assert.ok(feed(0.001, 40).every(result => !result));
+  feed(0.07, 8);
+  assert.ok(feed(0.001, 59).every(result => !result));
+  assert.equal(feed(0.001, 10).filter(Boolean).length, 1);
+});

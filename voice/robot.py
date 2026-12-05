@@ -18,6 +18,7 @@ import wave
 
 SYSTEM = (
     "You are Lucy, a cute, curious little owl robot. Speak in the first person with warmth and dry humor. "
+    "You run on a Raspberry Pi 5, with animated eyes, moving wings, and a camera for tracking. "
     "Answer directly with a short first sentence, ideally under ten words. Add a second only if useful. "
     "Use owl jokes sparingly. If someone is upset, acknowledge their feeling in a short sentence. "
     'Example: "That sounds hard. Want to tell me about it?" '
@@ -78,7 +79,7 @@ def has_audio(data):
     with wave.open(io.BytesIO(data), "rb") as wav:
         if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16000, 1, 2):
             raise ValueError("Expected 16 kHz mono 16-bit PCM WAV")
-        samples = array.array("h", wav.readframes(wav.getnframes()))
+        samples = array.array("h", wav.readframes(min(wav.getnframes(), len(data) // 2)))
     return any(abs(value) >= 100 for value in samples)
 
 
@@ -110,7 +111,7 @@ def generate(messages):
 
 def stream_completion(messages):
     body = json.dumps(dict(messages=messages, stream=True, max_tokens=96, grammar=GRAMMAR)).encode()
-    req = urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
+    req = urllib.request.Request(f"http://127.0.0.1:{os.getenv('VOICE_LLM_PORT', '8080')}/v1/chat/completions",
                                  data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as response:
         for line in response:
@@ -122,7 +123,38 @@ def stream_completion(messages):
                 yield choice["delta"].get("content") or ""
 
 
+def tts_provider():
+    legacy = os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")
+    return os.getenv("VOICE_TTS", "elevenlabs" if legacy else "piper")
+
+
+def local_phrase(text):
+    root = Path.home() / ".local/share/pi-voice"
+    model = root / "models/en_US-lessac-medium.onnx"
+    # This voice produces 22050 Hz mono PCM. All phone, replay and ALSA consumers use 24 kHz.
+    raw = subprocess.run(
+        [root / "piper/piper", "--model", model, "--output_raw"],
+        input=(" ".join(text.splitlines()) + "\n").encode(), capture_output=True,
+        check=True, timeout=45,
+    ).stdout
+    if not raw:
+        raise RuntimeError("Piper returned no audio")
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "22050", "-ac", "1",
+         "-i", "pipe:0", "-ar", "24000", "-f", "s16le", "pipe:1"],
+        input=raw, capture_output=True, check=True, timeout=15,
+    ).stdout
+
+
 def stream_phrase(text):
+    provider = tts_provider()
+    if provider == "piper":
+        pcm = local_phrase(text)
+        for offset in range(0, len(pcm), 8192):
+            yield pcm[offset:offset + 8192]
+        return
+    if provider != "elevenlabs":
+        raise ValueError(f"Unknown speech provider: {provider}")
     voice = urllib.parse.quote(os.environ["ELEVENLABS_VOICE_ID"], safe="")
     req = urllib.request.Request(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/stream?output_format=pcm_24000",
@@ -185,7 +217,7 @@ def turn(text, history, output, speaker=None):
     head = ""           # opening text, held back until the mood tag is known
     mood_known = False
     first_phrase = None
-    early_clause = os.getenv("VOICE_EARLY_CLAUSE") == "1"
+    early_clause = os.getenv("VOICE_EARLY_CLAUSE", "1") == "1"
 
     def enqueue(phrase):
         nonlocal first_phrase
@@ -210,7 +242,13 @@ def turn(text, history, output, speaker=None):
             reply += token
             first_clause = (early_clause and first_phrase is None and len(pending.split()) >= 4
                            and re.search(r"[,;:]\s*$", pending))
-            if first_clause or re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" ")):
+            # A space after word six proves that it is complete, even with subword tokens.
+            if early_clause and first_phrase is None and not first_clause:
+                opening = re.match(r"\s*((?:\S+\s+){5}\S+)\s+", pending)
+                if opening:
+                    enqueue(opening[1])
+                    pending = pending[opening.end():]
+            if pending.strip() and (first_clause or re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" "))):
                 enqueue(pending)
                 pending = ""
         if not mood_known:
