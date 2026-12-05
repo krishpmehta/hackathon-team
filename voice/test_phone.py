@@ -121,6 +121,6 @@ class PhoneTests(unittest.TestCase):
             self.assertEqual(self.post(clip(400))[1][-1]["audio_error"], "offline")
             status, events = self.post(clip(400))
         self.assertEqual(status, 200)
-        self.assertEqual([e["event"] for e in events], ["received","transcript","pcm","playback","done"])
-        self.assertEqual(base64.b64decode(events[2]["data"]), audio)
+        self.assertEqual([e["event"] for e in events], ["received","transcript","reply_delta","pcm","playback","done"])
+        self.assertEqual(base64.b64decode(events[3]["data"]), audio)
         self.assertEqual(events[-1]["reply"], "Maya.")

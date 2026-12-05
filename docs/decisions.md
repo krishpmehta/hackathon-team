@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Show reply text as Qwen generates it and keep early clause synthesis optional · readers can see an answer while ElevenLabs prepares speech.
+
 - [2026-12-05] · Share a two-lid squint between focused drive events and person tracking · keep an attentive expression while the owl follows someone.
 
 - [2026-12-05] · Keep one local main branch and one working copy, with GitHub feature branches preserved · user-requested repository cleanup.
