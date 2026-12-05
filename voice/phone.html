@@ -1,119 +1,459 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101813">
 <title>Talk to the Pi</title>
 <style>
-*{box-sizing:border-box}body{max-width:36rem;margin:10vh auto;padding:1.5rem;background:#f8f6f1;color:#202720;font:1.1rem/1.5 system-ui}h1{font-size:2rem}input,button{display:block;width:100%;margin:.5rem 0 1rem;padding:.8rem;border:1px solid #5b695e;border-radius:.5rem;font:inherit}button{background:#234c38;color:white}button:disabled{opacity:.6}small{display:block;color:#465148}
+:root {
+  color-scheme: dark;
+  --background: #101813;
+  --panel: #19251d;
+  --edge: #34443a;
+  --text: #f0f3e9;
+  --muted: #b6c4b8;
+  --accent: #d7ec9d;
+  --accent-ink: #1b2913;
+  --error: #ffb89f;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--background);
+}
+main {
+  max-width: 39rem;
+  margin-inline: auto;
+  padding: max(1.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+h1, h2, p { margin: 0; }
+header { margin-block-end: 1.25rem; }
+h1 {
+  font-size: clamp(2rem, 8vw, 3.25rem);
+  font-weight: 680;
+  letter-spacing: -.06em;
+  line-height: 1.05;
+}
+header p { color: var(--muted); margin-block-start: .5rem; }
+label { font-size: .875rem; font-weight: 640; }
+input, button { font: inherit; }
+input {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .65rem .85rem;
+  color: var(--text);
+  background: #101b14;
+  border: 1px solid #6f8373;
+  border-radius: .75rem;
+}
+input::placeholder { color: #a7b6aa; }
+input[aria-invalid="true"] { border-color: var(--error); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button {
+  min-height: 3rem;
+  padding: .65rem 1rem;
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  color: var(--accent-ink);
+  background: var(--accent);
+  font-weight: 720;
+  cursor: pointer;
+  transition: background-color .18s ease, transform .18s ease;
+}
+button:disabled { opacity: .58; cursor: default; }
+button:not(:disabled):hover { background: #e4f6b6; }
+button:not(:disabled):active { transform: scale(.97); }
+.pairing { display: grid; gap: .35rem; margin-block-end: 1rem; }
+.voice {
+  display: grid;
+  justify-items: center;
+  gap: .85rem;
+  padding: 1.35rem 1rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.25rem;
+  background: var(--panel);
+  text-align: center;
+}
+.wave {
+  display: flex;
+  gap: clamp(.3rem, 1.6vw, .55rem);
+  align-items: center;
+  justify-content: center;
+  height: 3.75rem;
+  color: #9eb4a3;
+  transition: color .25s ease;
+}
+.wave span {
+  display: block;
+  width: clamp(.29rem, 1.55vw, .5rem);
+  height: var(--height);
+  background: currentColor;
+  border-radius: 1rem;
+}
+.wave span:nth-child(1), .wave span:nth-child(9) { --height: 20%; --delay: -.44s; }
+.wave span:nth-child(2), .wave span:nth-child(8) { --height: 37%; --delay: -.18s; }
+.wave span:nth-child(3), .wave span:nth-child(7) { --height: 63%; --delay: -.65s; }
+.wave span:nth-child(4), .wave span:nth-child(6) { --height: 83%; --delay: -.33s; }
+.wave span:nth-child(5) { --height: 100%; --delay: -.08s; }
+[data-state="listening"] .wave, [data-state="speaking"] .wave { color: var(--accent); }
+[data-state="listening"] .wave span { animation: waveform .95s var(--delay) ease-in-out infinite alternate; }
+[data-state="speaking"] .wave span { animation: waveform .62s var(--delay) ease-in-out infinite alternate; }
+[data-state="processing"] .wave span, [data-state="preparing"] .wave span {
+  animation: waiting 1.2s var(--delay) ease-in-out infinite alternate;
+}
+@keyframes waveform { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+@keyframes waiting { from { opacity: .38; } to { opacity: 1; } }
+#status { min-height: 1.5rem; color: var(--muted); overflow-wrap: anywhere; }
+[data-state="error"] #status, [data-state="notice"] #status { color: var(--error); }
+#talk { width: 100%; max-width: 22rem; min-height: 3.25rem; }
+[data-state="listening"] #talk { color: #3a1c13; background: var(--error); }
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: .5rem;
+  margin-block: 1rem 1.35rem;
+}
+.conversation {
+  border-block-start: 1px solid var(--edge);
+  padding-block-start: 1rem;
+}
+h2 { font-size: 1rem; font-weight: 680; }
+.empty { margin-block-start: .5rem; color: var(--muted); }
+.messages { display: grid; gap: .65rem; max-height: 24rem; overflow: auto; }
+.messages:not(:empty) { margin-block-start: .65rem; padding: 2px; }
+.message {
+  max-width: 91%;
+  padding: .65rem .85rem;
+  border: 1px solid var(--edge);
+  border-radius: .75rem;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.message.user { justify-self: end; background: #263822; }
+.message.pi { justify-self: start; }
+.message strong { display: block; font-size: .8125rem; color: var(--accent); }
+details { margin-block-start: .8rem; color: var(--muted); font-size: .875rem; }
+summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (min-width: 35rem) { main { padding-block-start: max(3rem, env(safe-area-inset-top)); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  button:not(:disabled):active { transform: none; }
+}
 </style>
-<h1>Talk to the Pi</h1>
-<label>Pairing code<input id="code" type="password" autocomplete="off"></label>
-<button id="talk">Start recording</button><p role="status" id="status"></p>
-<p id="transcript"></p><p id="reply"></p><small id="timing"></small>
+</head>
+<body>
+<main id="app" data-state="ready">
+  <header>
+    <h1>Talk to the Pi</h1>
+    <p>Ask a question out loud or type it below.</p>
+  </header>
+
+  <div class="pairing">
+    <label for="code">Pairing code</label>
+    <input id="code" type="password" placeholder="Code shown on the Pi" autocomplete="off" autocapitalize="none" spellcheck="false">
+  </div>
+
+  <section class="voice" aria-label="Voice controls">
+    <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <p id="status" role="status">Ready</p>
+    <button id="talk" type="button">Start recording</button>
+  </section>
+
+  <form class="composer" id="composer">
+    <label class="visually-hidden" for="message">Message to the Pi</label>
+    <input id="message" type="text" placeholder="Type a question…" maxlength="1000" autocomplete="off" enterkeyhint="send">
+    <button id="send" type="submit" disabled>Send</button>
+  </form>
+
+  <section class="conversation" aria-labelledby="conversation-title">
+    <h2 id="conversation-title">Conversation</h2>
+    <p class="empty" id="empty">Your questions and the Pi’s replies will appear here.</p>
+    <div class="messages" id="messages" role="log" aria-labelledby="conversation-title"></div>
+    <details id="metrics" hidden>
+      <summary>Turn timing</summary>
+      <p id="timing"></p>
+    </details>
+  </section>
+</main>
+<script src="/capture.js"></script>
 <script>
 const el = id => document.getElementById(id);
-let ctx, recorder, timer, stopped;
-function finish(){ stopped=performance.now(); recorder.stop(); }
-const times = [];
+const code = el('code');
+const message = el('message');
+const talk = el('talk');
+const send = el('send');
+const app = el('app');
+const messages = el('messages');
+const session = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+const recentTimes = [];
+let ctx, stream, recording, timer;
 
-async function wav(blob) {
-  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
-  const src = offline.createBufferSource();
-  src.buffer = decoded;
-  src.connect(offline.destination);
-  src.start();
-  const values = (await offline.startRendering()).getChannelData(0);
-  const out = new DataView(new ArrayBuffer(44 + values.length * 2));
-  function tag(i, str) { for (const c of str) out.setUint8(i++, c.charCodeAt(0)); }
-  tag(0,'RIFF'); out.setUint32(4, out.byteLength-8,true); tag(8,'WAVE'); tag(12,'fmt ');
-  out.setUint32(16,16,true); out.setUint16(20,1,true); out.setUint16(22,1,true);
-  out.setUint32(24,16000,true); out.setUint32(28,32000,true); out.setUint16(32,2,true);
-  out.setUint16(34,16,true); tag(36,'data'); out.setUint32(40,values.length*2,true);
-  values.forEach((v,i) => out.setInt16(44+2*i, Math.round(Math.max(-1,Math.min(1,v))*32767), true));
-  return out.buffer;
+function busy() {
+  return ['preparing', 'listening', 'processing', 'speaking'].includes(app.dataset.state);
 }
 
-async function submit(blob, stopped) {
-  const body = await wav(blob);
+function updateSend() {
+  send.disabled = busy() || !message.value.trim();
+}
+
+function setState(state, label) {
+  app.dataset.state = state;
+  el('status').textContent = label;
+  code.readOnly = busy();
+  message.readOnly = busy();
+  talk.disabled = busy() && state !== 'listening';
+  talk.textContent = state === 'listening' ? 'Finish recording' : 'Start recording';
+  updateSend();
+}
+
+function pairingError(label) {
+  setState('error', label);
+  code.setAttribute('aria-invalid', 'true');
+  code.focus();
+}
+
+function pairingCode() {
+  const value = code.value.trim();
+  if (!value) pairingError('Enter the pairing code shown on the Pi.');
+  return value;
+}
+
+function appendMessage(role, text) {
+  const row = document.createElement('div');
+  row.className = 'message ' + (role === 'You' ? 'user' : 'pi');
+  const speaker = document.createElement('strong');
+  speaker.textContent = role;
+  const content = document.createElement('p');
+  content.textContent = text;
+  row.append(speaker, content);
+  el('empty').hidden = true;
+  messages.append(row);
+  messages.tabIndex = 0;
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function showTiming(upload, transcription, firstPhrase, firstAudio, isVoice) {
+  recentTimes.push(firstAudio);
+  if (recentTimes.length > 5) recentTimes.shift();
+  const sorted = [...recentTimes].sort((a, b) => a - b);
+  const median = (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
+  const seconds = value => value.toFixed(2) + ' s';
+  const playback = isVoice ? 'stop to playback' : 'send to playback';
+  el('timing').textContent = `Upload + acknowledgement ${seconds(upload)} · transcription ${seconds(transcription)} · first phrase ${seconds(firstPhrase)} · ${playback} ${seconds(firstAudio)} · last ${sorted.length} turns: median ${seconds(median)}, slowest ${seconds(sorted.at(-1))}`;
+  el('metrics').hidden = false;
+}
+
+async function resumeAudio() {
+  ctx ??= new AudioContext();
+  await ctx.resume();
+}
+
+async function submit(body, contentType, token, started) {
   const sent = performance.now();
-  const response = await fetch('/turn', {method:'POST', headers:{Authorization:'Bearer '+el('code').value.trim()}, body});
-  if (!response.ok) throw Error(response.status+' '+response.statusText);
-  const reader = response.body.getReader(), decoder = new TextDecoder();
-  let pending='', at=ctx.currentTime, carry='', first, ended=false, upload, transcription;
-  function event(e) {
-    if (e.event==='error') throw Error(e.message);
-    if (e.event==='received') upload=(performance.now()-sent)/1000;
-    if (e.event==='transcript') {
-      el('transcript').textContent='You: '+e.text;
-      transcription=e.transcription_s;
-    }
-    if (e.event==='pcm') {
-      const raw=carry+atob(e.data), count=Math.floor(raw.length/2);
-      carry=raw.slice(count*2);
-      if (!count) return;
-      const buffer=ctx.createBuffer(1,count,24000), values=buffer.getChannelData(0);
-      for(let i=0;i<count;i++){
-        const n=raw.charCodeAt(2*i) + 256*raw.charCodeAt(2*i+1);
-        values[i]=(n>=32768?n-65536:n)/32768;
+  const isVoice = contentType === 'audio/wav';
+  el('metrics').hidden = true;
+  let response;
+  try {
+    response = await fetch('/turn', {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream', Authorization: 'Bearer ' + token,
+        'Content-Type': contentType, 'X-Voice-Session': session,
+      },
+      body,
+    });
+  } catch {
+    throw Error('Could not reach the Pi. Check your connection and try again.');
+  }
+  if (response.status === 403) {
+    pairingError('That pairing code was rejected. Check the code on the Pi.');
+    return false;
+  }
+  if (response.status === 409) throw Error('The Pi is busy. Try again in a moment.');
+  if (response.status === 413) throw Error('That question is too long. Try a shorter one.');
+  if (!response.ok || !response.body) throw Error('The Pi could not accept this question. Try again.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const isSse = response.headers.get('Content-Type')?.startsWith('text/event-stream');
+  let pending = '', carry = '', at = 0;
+  let firstAudio, upload, transcription, reply, audioUnavailable;
+
+  function receive(event) {
+    switch (event.event) {
+      case 'error':
+        throw Error(event.message);
+      case 'received':
+        upload = (performance.now() - sent) / 1000;
+        if (isVoice) setState('processing', 'Transcribing recording…');
+        break;
+      case 'transcript':
+        if (event.text) appendMessage('You', event.text);
+        transcription = event.transcription_s;
+        setState('processing', 'Pi is thinking…');
+        break;
+      case 'pcm': {
+        if (audioUnavailable || ctx?.state !== 'running') {
+          audioUnavailable = true;
+          break;
+        }
+        const raw = carry + atob(event.data);
+        const count = Math.floor(raw.length / 2);
+        carry = raw.slice(count * 2);
+        if (!count) break;
+        try {
+          const buffer = ctx.createBuffer(1, count, 24000);
+          const values = buffer.getChannelData(0);
+          for (let i = 0; i < count; i++) {
+            const sample = raw.charCodeAt(2 * i) + 256 * raw.charCodeAt(2 * i + 1);
+            values[i] = (sample >= 32768 ? sample - 65536 : sample) / 32768;
+          }
+          const node = ctx.createBufferSource();
+          node.buffer = buffer;
+          node.connect(ctx.destination);
+          at = Math.max(at, ctx.currentTime + .025);
+          node.start(at);
+          if (firstAudio === undefined) firstAudio = (performance.now() - started) / 1000 + at - ctx.currentTime;
+          at += buffer.duration;
+          if (app.dataset.state !== 'speaking') setState('speaking', 'Pi is speaking…');
+        } catch {
+          audioUnavailable = true;
+        }
+        break;
       }
-      const node=ctx.createBufferSource();
-      node.buffer=buffer; node.connect(ctx.destination);
-      at=Math.max(at,ctx.currentTime+0.025); node.start(at);
-      if(first===undefined) first=(performance.now()-stopped)/1000+at-ctx.currentTime;
-      at+=buffer.duration;
-      el('status').textContent='Speaking';
-    }
-    if(e.event==='done') {
-      ended=true;
-      el('reply').textContent='Pi: '+e.reply;
-      if(e.audio_error) el('status').textContent='Voice unavailable: '+e.audio_error;
-      if(first!==undefined && !e.audio_error) {
-        times.push(first);
-        const recent=times.slice(-5).sort((a,b)=>a-b);
-        const mid=Math.floor(recent.length/2);
-        const median=(recent[mid]+recent[Math.floor((recent.length-1)/2)])/2;
-        el('timing').textContent='Upload + acknowledgement '+upload.toFixed(2)+' s · transcription '+transcription.toFixed(2)+' s · first phrase '+e.first_phrase_s.toFixed(2)+' s · stop to playback '+first.toFixed(2)+' s · last '+recent.length+' turns: median '+median.toFixed(2)+' s, slowest '+recent.at(-1).toFixed(2)+' s';
-      }
+      case 'done':
+        reply = event;
+        appendMessage('Pi', event.reply);
+        audioUnavailable ||= Boolean(event.audio_error);
+        break;
     }
   }
-  while(true) {
-    const {value,done}=await reader.read();
-    if(done) break;
-    pending+=decoder.decode(value,{stream:true});
-    const lines=pending.split('\n'); pending=lines.pop();
-    for(const line of lines) if(line) event(JSON.parse(line));
+
+  function receiveLine(line) {
+    if (isSse && !line.startsWith('data:')) return;
+    const data = isSse ? line.slice(5) : line;
+    if (data.trim()) receive(JSON.parse(data));
   }
-  if(!ended) throw Error('Connection closed before the reply finished');
-  await new Promise(resolve=>setTimeout(resolve,Math.max(0,at-ctx.currentTime)*1000));
-  if(el('status').textContent==='Speaking') el('status').textContent='Ready';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) receiveLine(line);
+    }
+    pending += decoder.decode();
+    receiveLine(pending);
+    if (!reply) throw Error('The connection closed before the reply finished. Try again.');
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+
+  if (firstAudio !== undefined) {
+    if (!audioUnavailable && [upload, transcription, reply.first_phrase_s].every(Number.isFinite)) {
+      showTiming(upload, transcription, reply.first_phrase_s, firstAudio, isVoice);
+    }
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, at - ctx.currentTime) * 1000));
+  }
+  if (audioUnavailable) setState('notice', 'Reply ready. Audio is unavailable.');
+  else setState('ready', 'Ready');
+  return true;
 }
 
-el('talk').onclick=async()=>{
-  if(recorder?.state==='recording'){ finish(); return; }
-  const button=el('talk');
-  let stream;
-  button.disabled=true;
+function releaseMic() {
+  clearTimeout(timer);
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  recording = undefined;
+}
+
+async function finishRecording(token) {
+  const started = performance.now();
+  setState('processing', 'Sending recording…');
   try {
-    if(!el('code').value.trim()) throw Error('Enter the pairing code shown on the Pi');
-    if(!navigator.mediaDevices?.getUserMedia) throw Error('Open the HTTPS address to enable microphone access');
-    ctx ??= new AudioContext();
-    await ctx.resume();
-    stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    recorder=new MediaRecorder(stream);
-    const chunks=[];
-    recorder.ondataavailable=e=>chunks.push(e.data);
-    recorder.onstop=async()=>{
-      clearTimeout(timer);
-      stream.getTracks().forEach(t=>t.stop());
-      button.disabled=true; button.textContent='Start recording';
-      el('status').textContent='Waiting for the Pi';
-      try { await submit(new Blob(chunks,{type:recorder.mimeType}),stopped); }
-      catch(e){el('status').textContent=e.message;}
-      finally{button.disabled=false;}
-    };
-    recorder.start();
-    timer=setTimeout(()=>{if(recorder.state==='recording') finish();},59000);
-    button.textContent='Finish question'; el('status').textContent='Listening';
-  }catch(e){stream?.getTracks().forEach(t=>t.stop());el('status').textContent=e.message;}
-  finally{button.disabled=false;}
-};
-</script></html>
+    let body;
+    try {
+      body = await recording.stop();
+    } finally {
+      releaseMic();
+    }
+    await submit(body, 'audio/wav', token, started);
+  } catch (error) {
+    setState('error', error.message);
+  }
+}
+
+code.addEventListener('input', () => code.removeAttribute('aria-invalid'));
+message.addEventListener('input', updateSend);
+el('composer').addEventListener('submit', async event => {
+  event.preventDefault();
+  const text = message.value.trim();
+  if (busy() || !text) return;
+  const token = pairingCode();
+  if (!token) return;
+  const started = performance.now();
+  setState('processing', 'Sending question…');
+  // Start playback permission during the submit gesture. Text can still work without it.
+  resumeAudio().catch(() => {});
+  try {
+    const completed = await submit(JSON.stringify({ text }), 'application/json', token, started);
+    if (completed) message.value = '';
+  } catch (error) {
+    setState('error', error.message);
+  } finally {
+    updateSend();
+  }
+});
+
+talk.addEventListener('click', async () => {
+  if (app.dataset.state === 'listening') return finishRecording(code.value.trim());
+  if (busy()) return;
+  const token = pairingCode();
+  if (!token) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof startCapture !== 'function') {
+    setState('error', 'Microphone unavailable. Open the HTTPS address or type a question.');
+    return;
+  }
+  setState('preparing', 'Opening microphone…');
+  try {
+    const audioReady = resumeAudio().then(() => true, () => false);
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!await audioReady) throw Error('Audio could not start');
+    recording = await startCapture(ctx, stream);
+    timer = setTimeout(() => finishRecording(token), 59000);
+    setState('listening', 'Listening…');
+  } catch (error) {
+    releaseMic();
+    const denied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
+    setState('error', denied ? 'Microphone access was denied. Allow it in your browser or type a question.' :
+      'Could not start the microphone. Check its connection or type a question.');
+  }
+});
+
+window.addEventListener('pagehide', () => {
+  if (app.dataset.state === 'listening') {
+    recording.cancel();
+    releaseMic();
+    setState('ready', 'Ready');
+  }
+});
+</script>
+</body>
+</html>

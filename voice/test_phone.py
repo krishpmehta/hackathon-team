@@ -11,7 +11,7 @@ from test_voice import clip
 
 class PhoneTests(unittest.TestCase):
     def setUp(self):
-        phone.history.clear()
+        phone.conversations.clear()
         server = phone.ThreadingHTTPServer(("127.0.0.1", 0), phone.Handler)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
@@ -20,20 +20,44 @@ class PhoneTests(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
 
-    def post(self, wav, token=None):
+    def post(self, wav, token=None, **headers):
         client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
         try:
-            client.request("POST", "/turn", wav, {"Authorization": "Bearer " + (token or phone.TOKEN)})
+            client.request("POST", "/turn", wav, {"Authorization": "Bearer " + (token or phone.TOKEN), **headers})
             resp = client.getresponse()
             data = resp.read()
-            return resp.status, [json.loads(line) for line in data.splitlines()] if resp.status == 200 else []
+            if resp.status != 200:
+                return resp.status, []
+            if headers.get("Accept") == "text/event-stream":
+                self.assertEqual(resp.getheader("Content-Type"), "text/event-stream")
+                lines = [line.removeprefix(b"data: ") for line in data.splitlines() if line]
+            else:
+                lines = data.splitlines()
+            return resp.status, [json.loads(line) for line in lines]
         finally:
             client.close()
 
     def test_pairing_and_silence(self):
         self.assertEqual(self.post(clip(0), "invalid")[0], 403)
         self.assertEqual(self.post(clip(0))[1][-1]["event"], "error")
-        self.assertEqual(phone.history, [])
+
+
+    def test_typed_sessions_are_isolated(self):
+        def generate(messages):
+            yield f"I have {len(messages)} messages."
+
+        def ask(session):
+            headers = {"Content-Type": "application/json", "X-Voice-Session": session,
+                       "Accept": "text/event-stream"}
+            return self.post(b'{"text":"Hello"}', **headers)[1][-1]["reply"]
+
+        with patch.object(phone.robot, "generate", generate), patch.object(
+            phone.robot, "stream_phrase", return_value=[b"ab"]
+        ), patch.object(phone.robot, "transcribe") as transcribe:
+            self.assertEqual(ask("1" * 32), "I have 2 messages.")
+            self.assertEqual(ask("1" * 32), "I have 4 messages.")
+            self.assertEqual(ask("2" * 32), "I have 2 messages.")
+            transcribe.assert_not_called()
 
     def test_stream_and_retry(self):
         audio = bytes(range(20))

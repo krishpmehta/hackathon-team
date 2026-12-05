@@ -1,7 +1,9 @@
 """Loopback HTTP backend for the paired phone, fronted by HTTPS."""
 import base64
+from collections import OrderedDict
 import hmac
 import json
+import re
 import secrets
 import threading
 import time
@@ -10,22 +12,37 @@ from pathlib import Path
 
 import robot
 
-PAGE = Path(__file__).with_name("phone.html")
+STATIC = {
+    "/": ("phone.html", "text/html; charset=utf-8"),
+    "/capture.js": ("capture.js", "text/javascript; charset=utf-8"),
+    "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
+}
+MAX_TEXT = 1000
+MAX_SESSIONS = 128
 MAX_WAV = 2_000_000
 TOKEN = secrets.token_urlsafe(24)
-history = []
+conversations = OrderedDict()
 busy = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/":
+        asset = STATIC.get(self.path)
+        if asset is None:
+            self.send_error(404)
+            return
+        filename, content_type = asset
+        try:
+            content = Path(__file__).with_name(filename).read_bytes()
+        except FileNotFoundError:
             self.send_error(404)
             return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(PAGE.read_bytes())
+        self.wfile.write(content)
 
     def do_POST(self):
         if self.path != "/turn":
@@ -35,23 +52,45 @@ class Handler(BaseHTTPRequestHandler):
                                    ("Bearer " + TOKEN).encode()):
             self.send_error(403, "Pairing code rejected")
             return
+        session_id = self.headers.get("X-Voice-Session")
+        if session_id is not None and not re.fullmatch(r"[a-f0-9]{32}", session_id):
+            self.send_error(400, "Invalid conversation ID")
+            return
+        typed = self.headers.get_content_type() == "application/json"
+        limit = 8192 if typed else MAX_WAV
         length = self.headers.get("Content-Length", "")
-        if not length.isascii() or not length.isdigit() or not 0 < int(length) <= MAX_WAV:
-            self.send_error(413, "Record up to 60 seconds")
+        if not length.isascii() or not length.isdigit() or len(length) > 7 or not 0 < int(length) <= limit:
+            self.send_error(413, "Question is too long")
             return
         if not busy.acquire(blocking=False):
             self.send_error(409, "Conversation busy")
             return
         try:
-            self.connection.settimeout(100)
+            self.connection.settimeout(15)
             data = self.rfile.read(int(length))
+            self.connection.settimeout(100)
+            if len(data) != int(length):
+                self.send_error(400, "Incomplete question")
+                return
+            if typed:
+                try:
+                    text = json.loads(data)["text"].strip()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    self.send_error(400, "Enter a text question")
+                    return
+                if not 0 < len(text) <= MAX_TEXT:
+                    self.send_error(400, "Enter up to 1000 characters")
+                    return
+            sse = self.headers.get("Accept") == "text/event-stream"
             self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "text/event-stream" if sse else "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store, no-transform")
+            self.send_header("Vary", "Accept")
             self.end_headers()
 
             def emit(event):
-                self.wfile.write(json.dumps(event).encode() + b"\n")
+                payload = json.dumps(event).encode()
+                self.wfile.write(b"data: " + payload + b"\n\n" if sse else payload + b"\n")
                 self.wfile.flush()
 
             def speaker(phrase, started):
@@ -66,9 +105,17 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 emit(dict(event="received"))
                 start = time.monotonic()
-                text = robot.transcribe(data)
-                emit(dict(event="transcript", text=text, transcription_s=time.monotonic()-start))
+                if not typed:
+                    text = robot.transcribe(data)
+                emit(dict(event="transcript", text=text,
+                          transcription_s=0 if typed else time.monotonic() - start))
                 if text:
+                    history = []
+                    if session_id:
+                        history = conversations.setdefault(session_id, history)
+                        conversations.move_to_end(session_id)
+                        if len(conversations) > MAX_SESSIONS:
+                            conversations.popitem(last=False)
                     robot.turn(text, history, emit, speaker)
                 else:
                     emit(dict(event="error", message="No speech detected. Try again."))

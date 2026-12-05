@@ -1,6 +1,6 @@
 # Talk to the Raspberry Pi
 
-Open the phone page, tap **Start recording**, speak, then tap **Finish question**. The Pi transcribes English with Whisper tiny.en, generates a reply with Qwen2.5 1.5B Q4_K_M, and sends the reply text to ElevenLabs. The phone plays the returning audio. Pair a Bluetooth speaker with the phone to try it as the output. The phone OS selects the microphone. Verify the input with a short recording if the box has its own mic.
+On the phone page, enter the pairing code. Type a question and tap **Send**, or tap **Start recording**, speak, and tap **Finish question**. The Pi transcribes English with Whisper tiny.en, generates a reply with Qwen2.5 1.5B Q4_K_M, and sends the reply text to ElevenLabs. The phone plays the returning audio. Pair a Bluetooth speaker with the phone to try it as the output. The phone OS selects the microphone. Verify the input with a short recording if the box has its own mic.
 
 ## Install on the Pi
 
@@ -8,7 +8,7 @@ From this checkout on the Mac, copy the voice directory. These commands assume k
 
 ```sh
 ssh bird@100.101.144.87 'mkdir -p ~/pi-voice'
-scp voice/*.py voice/*.sh voice/phone.html bird@100.101.144.87:~/pi-voice/
+scp voice/*.py voice/*.sh voice/*.js voice/phone.html bird@100.101.144.87:~/pi-voice/
 ```
 
 Then run on the Pi:
@@ -23,6 +23,8 @@ bash start-pi.sh
 On a 32-bit armhf installation with a 64-bit kernel, setup uses the AArch64 cross-compiler and its runtime libraries. On a 64-bit installation it uses the native compiler. Setup builds pinned releases of llama.cpp and whisper.cpp and downloads their models. Enter the key and an accessible voice ID at the Pi terminal. Start prints a temporary phone pairing code after both models are ready. Keep it running for the session. Ctrl-C stops the servers and clears phone conversation history. Each SSH chat has separate history.
 
 ## Open on the phone
+
+For a link you can send to people, use the [Cloudflare HTTPS setup](CLOUDFLARE.md).
 
 The browser needs microphone permission and HTTPS. If the phone and Pi use the same Tailscale network, open a second Pi terminal and run:
 
