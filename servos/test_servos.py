@@ -44,17 +44,24 @@ class FaceMood(unittest.TestCase):
 
     def test_emotions_match(self):
         cases = {
-            "idle": "idle", "happy": "happy", "angry": "angry",
-            "greet": "focused", "tracking": "focused",
-            "listening": "focused", "thinking": "focused", "speaking": "focused",
-            "speaking happy": "happy", "after happy": "happy",
-            "speaking annoyed": "angry", "after annoyed": "angry",
-            "speaking sad": "focused", "speaking curious": "focused", "after neutral": "focused",
-            "drive angry": "angry", "drive excited": "happy", "drive focused": "focused",
+            "idle": "sad",                                            # nobody there
+            "happy": "happy", "speaking happy": "happy", "after happy": "happy", "drive excited": "happy",
+            "angry": "angry", "speaking annoyed": "angry", "after annoyed": "angry", "drive angry": "angry",
+            # the null state: everything else
+            "greet": "idle", "tracking": "idle", "listening": "idle", "thinking": "idle", "speaking": "idle",
+            "speaking sad": "idle", "speaking curious": "idle", "after neutral": "idle", "drive focused": "idle",
             "something new": "idle", "": "idle", None: "idle",
         }
         for mode, mood in cases.items():
             self.assertEqual(Servos.face_mood(mode), mood, mode)
+
+    def test_four_states_and_aliases(self):
+        self.assertEqual(set(Servos.MOODS), {"happy", "angry", "sad", "idle"})
+        p = Servos.MoodPlayer(RecordingBus())
+        p.set_mood("excited")
+        self.assertEqual(p.mood, "happy")
+        p.set_mood("focused")
+        self.assertEqual(p.mood, "idle")
 
     def test_eye_situations_map(self):
         """Drive the real eye logic through each situation and map what it shows."""
@@ -68,14 +75,14 @@ class FaceMood(unittest.TestCase):
             b.update(t[0])
             return Servos.face_mood(b.mode)
 
-        self.assertEqual(show(), "idle")
-        self.assertEqual(show({"type": "person", "present": True, "x": 0.4}), "focused")   # greet
-        self.assertEqual(show(dt=1.5), "focused")                                         # tracking
+        self.assertEqual(show(), "sad")                                                    # nobody
+        self.assertEqual(show({"type": "person", "present": True, "x": 0.4}), "idle")      # greet
+        self.assertEqual(show(dt=1.5), "idle")                                            # tracking
         self.assertEqual(show({"type": "phone", "seen": True}), "angry")
         self.assertEqual(show({"type": "pat"}), "happy")
         self.assertEqual(show({"type": "drive", "mood": "excited"}), "happy")
         self.assertEqual(show({"type": "drive", "mood": "none"}), "happy")                 # pat still on
-        self.assertEqual(show(dt=2.0), "idle")                                            # all expired
+        self.assertEqual(show(dt=2.5), "sad")                                             # all expired
 
     def test_face_event_carries_person_x(self):
         b = Behavior(now=0.0)
@@ -83,6 +90,92 @@ class FaceMood(unittest.TestCase):
         b.update(0.1)
         self.assertEqual(eyesd.face_event(b, 0.1)["x"], -0.3)
         self.assertIsNone(eyesd.face_event(b, 5.0)["x"])                                  # person gone
+
+
+class RecordingBus:
+    """Stands in for the servo board and keeps every setpoint in degrees."""
+
+    def __init__(self):
+        self.log = []                                  # (time, wing deg, neck deg)
+
+    def write(self, positions, speed, acc):
+        wing = (positions[Servos.LEFT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
+        right = Servos.RIGHT_WING_DIR * (positions[Servos.RIGHT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
+        neck = Servos.NECK_DIR * (positions[Servos.NECK] - Servos.MID) / Servos.STEPS_PER_DEG
+        assert abs(wing - right) < 0.2, "wings out of step"
+        self.log.append((time.monotonic(), wing, neck))
+
+
+class Motion(unittest.TestCase):
+    def test_curves(self):
+        for curve in (Servos.smooth, Servos.snap_in, Servos.snap_out, Servos.overshoot):
+            self.assertAlmostEqual(curve(0.0), 0.0, places=6)
+            self.assertAlmostEqual(curve(1.0), 1.0, places=6)
+        self.assertGreater(max(Servos.overshoot(i / 100) for i in range(101)), 1.03)   # passes the target
+        self.assertAlmostEqual(Servos.PEAK[Servos.smooth], 1.875, places=2)            # quintic peak speed
+
+    def play(self, mood, seconds, target=None):
+        bus = RecordingBus()
+        p = Servos.MoodPlayer(bus)
+        p.mood = mood
+        p.start()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if target is not None:
+                p.set_target(target)
+            time.sleep(0.1)
+        p.stop()
+        p.join(1)
+        return bus.log[1:]                              # skip the slow move to rest
+
+    def check(self, log, neck_limit=Servos.NECK_LIMIT):
+        self.assertGreater(len(log), 20)
+        speeds = []
+        for (t0, w0, n0), (t1, w1, n1) in zip(log, log[1:]):
+            dt = max(t1 - t0, Servos.TICK)              # setpoints arrive at least a tick apart
+            speeds.append((abs(w1 - w0) / dt, abs(n1 - n0) / dt))
+        for _, w, n in log:
+            self.assertGreaterEqual(w, Servos.WING_MIN - 1e-6)
+            self.assertLessEqual(w, Servos.WING_MAX + 1e-6)
+            self.assertLessEqual(abs(n), neck_limit + 1e-6)
+        self.assertLessEqual(max(s[0] for s in speeds), Servos.WING_VMAX * 1.1)
+        self.assertLessEqual(max(s[1] for s in speeds), Servos.NECK_VMAX * 1.1)
+        return speeds
+
+    def test_angry(self):
+        log = self.play("angry", 2.2)
+        self.check(log)
+        self.assertGreater(max(w for _, w, _ in log), 23)                 # the big flap happened
+
+    def test_happy(self):
+        log = self.play("happy", 2.0)
+        self.check(log)
+        tops = sum(1 for a, b, c in zip(log, log[1:], log[2:]) if b[1] >= 24.5 and b[1] >= a[1] and b[1] >= c[1])
+        self.assertGreaterEqual(tops, 3)                                  # three flaps
+
+    def test_idle_follows(self):
+        log = self.play("idle", 2.0, target=0.5)
+        self.check(log, Servos.FOLLOW_NECK_LIMIT)
+        self.assertGreater(log[-1][2], 5)                                 # neck turned toward +x
+
+    def test_idle_glances_without_a_person(self):
+        log = self.play("idle", 3.5)
+        self.check(log, Servos.GLANCE_LIMIT)
+        self.assertGreater(max(abs(n) for _, _, n in log), 5)             # it looked about
+
+    def test_sad(self):
+        log = self.play("sad", 4.0)
+        speeds = self.check(log)
+        self.assertLess(max(s[1] for s in speeds), 60)                    # the neck moves slowly
+        self.assertLess(max(s[0] for s in speeds), 30)                    # and so do the wings
+
+    def test_speed_is_not_a_trapezoid(self):
+        """Acceleration varies within a move: no long stretch of constant speed change."""
+        log = self.play("happy", 1.8)
+        v = [(b[1] - a[1]) / max(b[0] - a[0], 1e-3) for a, b in zip(log, log[1:])]
+        acc = [(b - a) for a, b in zip(v, v[1:])]
+        changes = sum(1 for a, b in zip(acc, acc[1:]) if abs(b - a) > 1.0)
+        self.assertGreater(changes, len(acc) // 3)
 
 
 class FaceSocket(unittest.TestCase):
