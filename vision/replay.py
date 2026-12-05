@@ -33,11 +33,18 @@ def main():
 
     logic = Logic(phone_rule=a.phone_rule, moods=a.moods)
     count = 0
+    delays = []
     for frame in read_frames(a.recording):
+        was_seen = logic.phone_seen
         for event in logic.update(frame):
             print(f"{frame['t']:8.2f}  {','.join(targets(event)):<17} {json.dumps(event)}")
             count += 1
+        if logic.phone_seen and not was_seen:
+            delays.append(logic.phone_latency)
     print(f"{count} events", file=sys.stderr)
+    if delays:
+        print("phone confirmed " + ", ".join(f"{d * 1000:.0f} ms" for d in delays) + " after first sighting",
+              file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,8 @@ class Pose:
     lower: float = 0.0    # lower lid, 0 down .. 1 raised (happy crescent)
     tilt: float = 0.0     # 0 .. 1, inner corner of the upper lid drops toward the beak
     pupil: float = 1.0    # pupil scale
+    squint: float = 0.0   # 0 .. 1, lower lid rises in a flat, tense line (angry squint, not a smile)
+    sparkle: float = 0.0  # 0 .. 1, bigger highlight plus a second small one (excited)
 
     def eased(self, target, alpha):
         return Pose(*(a + (b - a) * alpha for a, b in zip(self.astuple(), target.astuple())))
@@ -81,7 +83,42 @@ class EyeRenderer:
         u = (x - self.cx) / self.r
         y = self.cy + 1.12 * self.r - pose.lower * 1.25 * self.r
         y -= pose.lower * 0.55 * self.r * (1 - u * u)                     # arch upward: happy crescent
+        y -= pose.squint * 1.0 * self.r                                   # squint: flat rise
+        y -= pose.squint * 0.12 * self.r * u * self.inner                 # inner corner a little higher
         return y
+
+    def _draw_lashes(self, draw, pose):
+        """Five individually curled lashes, drawn against a rounded upper lid."""
+        r = self.r
+        outward = -self.inner
+
+        def lash_line(u):
+            x = self.cx + outward * r * u
+            rim = math.sqrt(max(0, 1 - u * u))
+            # Reserve space above the open eye; squinting reveals the tilted lid.
+            arc = -0.62 + 0.60 * u * u - 0.60 * abs(pose.tilt)
+            y = max(self.cy + r * arc, self._upper_edge(pose, x))
+            return min(y, self._lower_edge(pose, x), self.cy + r * rim)
+
+        edge = [(self.cx + outward * r * i / 40, lash_line(i / 40))
+                for i in range(-40, 41)]
+        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=(110, 82, 61))
+        draw.line(edge, fill=LID_EDGE, width=max(1, round(1.7 * self.ss)))
+
+        for u, bend, rise in ((0.09, 0.07, 0.34), (0.25, 0.12, 0.35),
+                              (0.43, 0.15, 0.32), (0.60, 0.16, 0.27),
+                              (0.75, 0.14, 0.21)):
+            x, y = self.cx + outward * r * u, lash_line(u)
+            outer, inner = [], []
+            for step in range(17):
+                t = step / 16
+                # Bow outward through the middle and turn back gently at the tip.
+                px = x + outward * r * bend * (2.9 * t - 2.0 * t * t)
+                py = y - r * rise * t
+                half = r * 0.020 * (1 - t) ** 0.65
+                outer.append((px + half, py))
+                inner.append((px - half, py))
+            draw.polygon(outer + inner[::-1], fill=(31, 17, 10))
 
     def render(self, pose):
         img = Image.new("RGB", self.big, SCLERA)
@@ -93,8 +130,10 @@ class EyeRenderer:
         img.paste(self.iris, (ix - ir, iy - ir), self.iris)
         pr = ir * PUPIL_R * max(0.3, pose.pupil)
         d.ellipse(self._box(ix, iy, pr), fill=PUPIL)
-        hr = ir * 0.13
+        hr = ir * 0.13 * (1 + 0.8 * max(0.0, pose.sparkle))
         d.ellipse(self._box(ix - ir * 0.32, iy - ir * 0.34, hr), fill=HIGHLIGHT)
+        if pose.sparkle > 0.02:
+            d.ellipse(self._box(ix + ir * 0.36, iy - ir * 0.06, ir * 0.08 * pose.sparkle), fill=HIGHLIGHT)
 
         xs = [self.cx - 1.1 * r + 2.2 * r * i / 24 for i in range(25)]
         width = max(2, self.ss * 2)
@@ -103,9 +142,10 @@ class EyeRenderer:
         d.polygon([(xs[0], -1)] + top + [(xs[-1], -1)], fill=LID)
         d.polygon([(xs[0], self.big[1] + 1)] + bottom + [(xs[-1], self.big[1] + 1)], fill=LID)
         d.line(top, fill=LID_EDGE, width=width)
-        if pose.lower > 0.02:
+        if pose.lower > 0.02 or pose.squint > 0.02:
             d.line(bottom, fill=LID_EDGE, width=width)
 
+        self._draw_lashes(d, pose)
         img = Image.composite(img, self.outside, self.mask)
         if self.ss > 1:
             img = img.reduce(self.ss)

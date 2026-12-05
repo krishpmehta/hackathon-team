@@ -9,3 +9,9 @@ After private configuration, the selected ElevenLabs voice returned audio on all
 On this Pi, retrieve the current pairing code with `sudo journalctl _SYSTEMD_USER_UNIT=pi-voice-bench.service -o cat --no-pager | sed -n 's/^Phone pairing code: //p' | tail -1`. The service is transient and can be stopped with `systemctl --user stop pi-voice-bench`.
 
 The updated app captures microphone PCM in an AudioWorklet, supports typed requests and keeps separate browser conversations. It requests server-sent events so a named Cloudflare Tunnel can stream the audio. The roll-out restarted the Pi service and rotated the pairing code. Six Python tests passed on the Pi. A real WAV turn followed by a typed prompt recalled “Maya” and both returned ElevenLabs audio over the event stream. The named tunnel still needs authenticated Cloudflare access and an active domain. See the [issue list](../voice-issues.md) and [Cloudflare setup](../../voice/CLOUDFLARE.md).
+
+## Public QR deployment, 5 December 2026
+
+Lucy now runs the persistent user unit `pi-voice.service` on the Pi. User lingering is enabled for bird. Inspect it with `systemctl --user status pi-voice`. The app uses the existing fixed pairing code in the private Pi environment. After switching services, a synthetic spoken turn and typed follow-up both returned audio and recalled the name. The updated browser retains a busy recording or typed turn for Retry or Discard.
+
+Public release is pending. An admin of Lucy's owning tailnet must approve Funnel. After approval, run `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8765` on Lucy. Build the QR from the reported public URL plus the existing private join path. Verify it from cellular with Tailscale off before printing. Two-phone contention, a five-turn phone latency run, and a Pi reboot in an agreed window remain to be checked.

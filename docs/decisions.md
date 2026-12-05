@@ -2,6 +2,11 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · For anything about servos, Ishan's [servos/README.md](../servos/README.md) is correct: IDs 2/4 wings and 3 neck, moods `idle`/`happy`/`focused`/`angry` over MQTT `robot/mood` and `robot/target`. It replaces the entry below that gives `head/headd.py` the servo bus; `head/` must be brought in line (its IDs 1/2 and socket moods clash) · Krish's call: one servo spec, so two programs never fight over the bus or ID 2.
+
+- [2026-12-05 20:05 CET] · Add five curved lashes to each eye and trigger camera excitement from proximity only · match the chosen eye reference and remove the arm-raise and dance reactions.
+
+- [2026-12-05] · Architecture: camera service → `main.py` state machine → `Servos.py` and `display.py`, all on the Pi, joined by MQTT topics (`cam/tracks`, `cam/status`, `robot/mood`, `robot/target`) · one program owns the robot's state, so the eyes and the arms cannot disagree; see architecture.md.
 - [2026-12-05] · Moods live in one head daemon (`head/headd.py`) that alone owns the servo bus and drives the eyes with `drive` events · one state machine and one writer means no conflicting moves, and the eyes stay in step with the head; the eyes fall back to their own rules within 0.5 s if it stops.
 - [2026-12-05] · Focused mode consumes the documented `person` event, with `head/track_face.py` as a stand-in producer · the vision tracker task is still open; any producer of that event drops in.
 - [2026-12-05] · Camera code runs in a 64-bit Docker container (`vision/run.sh`) with seccomp unconfined, not on the Pi's own Python · the Pi's userland is 32-bit and depthai ships no armhf wheels; the container leaves the voice and eyes setup untouched, while a fresh 64-bit OS would mean redoing both. (Tamanna)
