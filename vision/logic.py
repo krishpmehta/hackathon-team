@@ -15,13 +15,21 @@ HEAD, EYES = "owl-head", "owl-eyes"          # same names as head/link.py
 
 PERSON_MAX_HZ = 15        # person events per second, at most
 PERSON_GONE_S = 1.0       # nobody this long -> "present": false
-PHONE_CONF = 0.35         # weaker phone detections are ignored
-PHONE_WINDOW = 5          # a phone counts when seen in PHONE_NEED of the last PHONE_WINDOW frames
-PHONE_NEED = 3
-PHONE_GONE_S = 1.0        # phone cleared this long after the last frame that confirmed it
+PERSON_HOLD_S = 0.5       # a dropout shorter than this keeps sending the last position
+AIM_FROM_TOP = 0.15       # aim this far down the person box (share of its height): the face
+PHONE_SURE = 0.6          # one phone this confident -> seen at once
+PHONE_CONF = 0.25         # weaker ones count when seen in PHONE_NEED of the last PHONE_WINDOW frames
+PHONE_WINDOW = 3
+PHONE_NEED = 2
+PHONE_KEEP = 0.2          # once seen, any phone this confident keeps it seen
+PHONE_GONE_S = 1.5        # cleared this long after the last phone (the eyes' own expiry)
 PHONE_REPEAT_S = 0.2      # phone events while seen (the eyes drop it 1.5 s after the last)
 HAND_WIDEN = 0.20         # person box grown by 20 % (10 % per side) for the "hand" rule
 NEUTRAL_AFTER_S = 3.0     # nobody this long -> mood neutral
+EXCITED_S = 4.0           # an excited moment lasts this long (a phone still wins)
+CLOSE_M = 0.15            # this close -> excited; step back past REARM_M to trigger again
+REARM_M = 0.3
+FILL_W, FILL_H = 0.85, 0.9  # box this big with no distance = closer than the depth cameras can measure (~0.2 m)
 
 ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "robot_mood": (HEAD,)}
 
@@ -56,6 +64,12 @@ def inside(point, box):
     return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 
 
+def aim_point(box):
+    """Where to look, -1..1 like head/track_face.py: box centre across, near the top (the face) down."""
+    xmin, ymin, xmax, ymax = box
+    return round(xmin + xmax - 1, 3), round(2 * (ymin + AIM_FROM_TOP * (ymax - ymin)) - 1, 3)
+
+
 def pick_person(people, last_box):
     """Keep the person followed last time (most overlap), else the nearest, else the largest."""
     if last_box is not None:
@@ -78,11 +92,17 @@ class Logic:
         self.present = False          # last person event said present
         self.person_seen_t = None     # last frame with any person
         self.person_sent_t = None
-        self.phone_hits = []          # last PHONE_WINDOW frames: phone there or not
-        self.phone_confirmed_t = None
+        self.aim = None               # last (x, y) sent for the followed person
+        self.phone_confs = []         # best phone confidence in each of the last PHONE_WINDOW frames
+        self.phone_confirmed_t = None # last frame that confirmed or kept the phone
+        self.phone_first_t = None     # first sighting of the phone not yet confirmed
+        self.phone_latency = None     # seconds from first sighting to the last confirmation
         self.phone_seen = False
         self.phone_sent_t = None
         self.mood = None              # last mood sent; None = never sent
+        self.close_armed = True       # coming close counts again after stepping back
+        self.excited_until = -1.0
+        self.excited_why = None
 
     def update(self, frame):
         """Take one frame, return the events to send now (possibly none)."""
@@ -96,12 +116,14 @@ class Logic:
             person = pick_person(people, self.followed)
             self.followed = person["box"]
             self.person_seen_t = t
-            due = self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
-            if due or not self.present:
-                xmin, ymin, xmax, ymax = person["box"]
-                events.append({"type": "person", "present": True,
-                               "x": round(xmin + xmax - 1, 3), "y": round(ymin + ymax - 1, 3)})
+            self.aim = aim_point(person["box"])
+            if self._person_due(t) or not self.present:
+                events.append(self._person_event())
                 self.present = True
+                self.person_sent_t = t
+        elif self.present and t - self.person_seen_t < PERSON_HOLD_S:
+            if self._person_due(t):                        # brief dropout: hold the last position
+                events.append(self._person_event())
                 self.person_sent_t = t
         elif self.present and t - self.person_seen_t >= PERSON_GONE_S:
             events.append({"type": "person", "present": False})
@@ -109,13 +131,25 @@ class Logic:
             self.followed = None
         elif not self.present:
             self.followed = None
+        if people:
+            self._check_proximity(t, person)
 
-        # Phone: PHONE_NEED of the last PHONE_WINDOW frames, cleared PHONE_GONE_S later.
-        self.phone_hits = (self.phone_hits + [self._phone_in(objects, people)])[-PHONE_WINDOW:]
-        if sum(self.phone_hits) >= PHONE_NEED:
+        # Phone: confirm fast (one sure frame, or PHONE_NEED weak ones), then hold steadily.
+        best = self._phone_conf(objects, people)
+        self.phone_confs = (self.phone_confs + [best])[-PHONE_WINDOW:]
+        if not self.phone_seen:
+            if best >= PHONE_KEEP and self.phone_first_t is None:
+                self.phone_first_t = t
+            elif max(self.phone_confs) < PHONE_KEEP:
+                self.phone_first_t = None
+            if best >= PHONE_SURE or sum(c >= PHONE_CONF for c in self.phone_confs) >= PHONE_NEED:
+                self.phone_seen = True
+                self.phone_confirmed_t = t
+                self.phone_latency = t - (self.phone_first_t if self.phone_first_t is not None else t)
+                self.phone_first_t = None
+        elif best >= PHONE_KEEP:
             self.phone_confirmed_t = t
-            self.phone_seen = True
-        elif self.phone_seen and t - self.phone_confirmed_t >= PHONE_GONE_S:
+        elif t - self.phone_confirmed_t >= PHONE_GONE_S:
             self.phone_seen = False
         if self.phone_seen and (self.phone_sent_t is None or t - self.phone_sent_t >= PHONE_REPEAT_S - 1e-3):
             events.append({"type": "phone", "seen": True})
@@ -131,20 +165,41 @@ class Logic:
                 self.mood = mood
         return events
 
-    def _phone_in(self, objects, people):
+    def _check_proximity(self, t, person):
+        xmin, ymin, xmax, ymax = person["box"]
+        width, height = xmax - xmin, ymax - ymin
+        dist = person.get("dist_m")
+        fills = width >= FILL_W and height >= FILL_H
+        if (dist is not None and dist <= CLOSE_M) or (dist is None and fills):
+            if self.close_armed:
+                self.close_armed = False
+                self.excited_until = t + EXCITED_S
+                self.excited_why = "came close"
+        elif (dist is not None and dist >= REARM_M) or not fills:
+            self.close_armed = True
+
+    def _person_due(self, t):
+        return self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
+
+    def _person_event(self):
+        return {"type": "person", "present": True, "x": self.aim[0], "y": self.aim[1]}
+
+    def _phone_conf(self, objects, people):
+        """Highest confidence of a phone that counts under the phone rule, 0 if none."""
+        best = 0.0
         for o in objects:
-            if o.get("label") != "phone" or o.get("conf", 0) < PHONE_CONF:
+            if o.get("label") != "phone":
                 continue
-            if self.phone_rule == "any":
-                return True
-            c = centre(o["box"])
-            if any(inside(c, widened(p["box"])) for p in people):
-                return True
-        return False
+            if self.phone_rule == "hand" and not any(inside(centre(o["box"]), widened(p["box"])) for p in people):
+                continue
+            best = max(best, o.get("conf", 0.0))
+        return best
 
     def _mood(self, t):
         if self.phone_seen:
             return "angry"
+        if t < self.excited_until:
+            return "excited"
         if self.present:
             return "focused"
         last = max((s for s in (self.person_seen_t, self.phone_confirmed_t) if s is not None), default=None)
