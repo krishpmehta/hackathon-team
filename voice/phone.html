@@ -68,6 +68,7 @@ button {
 button:disabled { opacity: .58; cursor: default; }
 button:not(:disabled):hover { background: #e4f6b6; }
 button:not(:disabled):active { transform: scale(.97); }
+.pairing[hidden] { display: none; }
 .pairing { display: grid; gap: .35rem; margin-block-end: 1rem; }
 .voice {
   display: grid;
@@ -163,7 +164,7 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
     <p>Ask a question out loud or type it below.</p>
   </header>
 
-  <div class="pairing">
+  <div class="pairing" id="pairing">
     <label for="code">Pairing code</label>
     <input id="code" type="password" placeholder="Code shown on the Pi" autocomplete="off" autocapitalize="none" spellcheck="false">
   </div>
@@ -194,6 +195,20 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
 <script>
 const el = id => document.getElementById(id);
 const code = el('code');
+const pairing = el('pairing');
+const inviteKey = 'pi-voice-invite';
+const inviteFromLink = new URLSearchParams(location.hash.slice(1)).get('invite');
+let invite = /^[A-Za-z0-9_-]{32}$/.test(inviteFromLink || '') ? inviteFromLink : '';
+try {
+  if (invite) sessionStorage.setItem(inviteKey, invite);
+  else invite = sessionStorage.getItem(inviteKey) || '';
+} catch {
+  // The current page can use an invite even if storage is unavailable.
+}
+if (inviteFromLink !== null) history.replaceState(null, '', location.pathname + location.search);
+pairing.hidden = Boolean(invite);
+const responseFormat = location.hostname.endsWith('.trycloudflare.com')
+  ? 'application/x-ndjson' : 'text/event-stream';
 const message = el('message');
 const talk = el('talk');
 const send = el('send');
@@ -222,13 +237,19 @@ function setState(state, label) {
 }
 
 function pairingError(label) {
+  if (invite) {
+    invite = '';
+    try { sessionStorage.removeItem(inviteKey); } catch {}
+    label = 'This invite has expired. Ask the host for a fresh link or enter a pairing code.';
+  }
+  pairing.hidden = false;
   setState('error', label);
   code.setAttribute('aria-invalid', 'true');
   code.focus();
 }
 
 function pairingCode() {
-  const value = code.value.trim();
+  const value = invite || code.value.trim();
   if (!value) pairingError('Enter the pairing code shown on the Pi.');
   return value;
 }
@@ -272,7 +293,7 @@ async function submit(body, contentType, token, started) {
     response = await fetch('/turn', {
       method: 'POST',
       headers: {
-        Accept: 'text/event-stream', Authorization: 'Bearer ' + token,
+        Accept: responseFormat, Authorization: 'Bearer ' + token,
         'Content-Type': contentType, 'X-Voice-Session': session,
       },
       body,
@@ -423,7 +444,7 @@ el('composer').addEventListener('submit', async event => {
 });
 
 talk.addEventListener('click', async () => {
-  if (app.dataset.state === 'listening') return finishRecording(code.value.trim());
+  if (app.dataset.state === 'listening') return finishRecording(invite || code.value.trim());
   if (busy()) return;
   const token = pairingCode();
   if (!token) return;

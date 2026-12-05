@@ -37,3 +37,9 @@ For a deployment that survives SSH disconnects, run `cloudflared` as a service a
 4. Check that the browser receives events while the reply is being generated. Cloudflare Tunnel uses the `text/event-stream` response content type to identify live streams. Quick Tunnels do not support server-sent events. [Tunnel streaming troubleshooting](https://developers.cloudflare.com/tunnel/troubleshooting/) · [Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 Share the HTTPS URL and give the pairing code privately to the people using the demo. Restarting the voice app issues a new code. Keep the Cloudflare connector token on the Pi.
+
+## Send a link guests can open directly
+
+Append `#invite=PAIRING_CODE` to the HTTPS address and replace `PAIRING_CODE` with the current code. The browser reads the fragment, removes it from the address bar, and keeps access in the current tab. Share the complete invitation with your demo guests. A Pi voice service restart revokes earlier invitations.
+
+A Cloudflare Quick Tunnel provides a temporary HTTPS address for testing without a domain. On a Quick Tunnel the browser uses newline-delimited JSON, which Cloudflare can buffer until the answer finishes. Use a named tunnel for a stable hostname and live audio streaming.
