@@ -37,6 +37,15 @@ class PhoneTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_shareable_invite_route(self):
+        client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        self.addCleanup(client.close)
+        client.request("GET", "/join/" + phone.TOKEN)
+        response = client.getresponse()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
+        self.assertIn(b"inviteFromPath", response.read())
+
     def test_pairing_and_silence(self):
         self.assertEqual(self.post(clip(0), "invalid")[0], 403)
         self.assertEqual(self.post(clip(0))[1][-1]["event"], "error")

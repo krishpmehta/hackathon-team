@@ -26,8 +26,15 @@ busy = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        if self.path.startswith("/join/"):
+            self.log_message("GET /join/ [invite] %s %s", code, size)
+            return
+        super().log_request(code, size)
+
     def do_GET(self):
-        asset = STATIC.get(self.path)
+        path = "/" if re.fullmatch(r"/join/[A-Za-z0-9_-]{32}", self.path) else self.path
+        asset = STATIC.get(path)
         if asset is None:
             self.send_error(404)
             return
@@ -41,6 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(content)
 

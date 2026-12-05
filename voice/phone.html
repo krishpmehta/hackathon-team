@@ -197,7 +197,9 @@ const el = id => document.getElementById(id);
 const code = el('code');
 const pairing = el('pairing');
 const inviteKey = 'pi-voice-invite';
-const inviteFromLink = new URLSearchParams(location.hash.slice(1)).get('invite');
+const inviteFromPath = location.pathname.match(/^\/join\/([A-Za-z0-9_-]{32})$/)?.[1];
+const inviteFromHash = new URLSearchParams(location.hash.slice(1)).get('invite');
+const inviteFromLink = inviteFromPath || inviteFromHash;
 let invite = /^[A-Za-z0-9_-]{32}$/.test(inviteFromLink || '') ? inviteFromLink : '';
 try {
   if (invite) sessionStorage.setItem(inviteKey, invite);
@@ -205,7 +207,7 @@ try {
 } catch {
   // The current page can use an invite even if storage is unavailable.
 }
-if (inviteFromLink !== null) history.replaceState(null, '', location.pathname + location.search);
+if (inviteFromHash !== null) history.replaceState(null, '', location.pathname + location.search);
 pairing.hidden = Boolean(invite);
 const responseFormat = location.hostname.endsWith('.trycloudflare.com')
   ? 'application/x-ndjson' : 'text/event-stream';

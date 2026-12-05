@@ -40,6 +40,6 @@ Share the HTTPS URL and give the pairing code privately to the people using the 
 
 ## Send a link guests can open directly
 
-Append `#invite=PAIRING_CODE` to the HTTPS address and replace `PAIRING_CODE` with the current code. The browser reads the fragment, removes it from the address bar, and keeps access in the current tab. Share the complete invitation with your demo guests. A Pi voice service restart revokes earlier invitations.
+Append `/join/PAIRING_CODE` to the HTTPS hostname and replace `PAIRING_CODE` with the current code. The browser uses the invitation automatically, and guests can copy the full link from the address bar. Share the complete invitation with your demo guests. A Pi voice service restart revokes earlier invitations.
 
 A Cloudflare Quick Tunnel provides a temporary HTTPS address for testing without a domain. On a Quick Tunnel the browser uses newline-delimited JSON, which Cloudflare can buffer until the answer finishes. Use a named tunnel for a stable hostname and live audio streaming.
