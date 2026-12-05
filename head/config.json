@@ -1,0 +1,23 @@
+{
+  "port": "/dev/ttyACM0",
+  "baud": 1000000,
+  "hz": 50,
+  "eye_hz": 20,
+  "axes": {
+    "pan": {
+      "id": 1, "center": 2048, "invert": false,
+      "min_deg": -60, "max_deg": 60,
+      "max_speed_dps": 240, "max_accel_dps2": 2000
+    },
+    "tilt": {
+      "id": 2, "center": 2048, "invert": false,
+      "min_deg": -15, "max_deg": 20,
+      "max_speed_dps": 180, "max_accel_dps2": 1600
+    }
+  },
+  "camera": {
+    "on_head": true,
+    "hfov_deg": 69, "vfov_deg": 55,
+    "x_sign": 1, "y_sign": 1
+  }
+}

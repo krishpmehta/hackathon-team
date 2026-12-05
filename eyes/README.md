@@ -4,6 +4,7 @@ Two animated eyes on the [ST7735R TFTs](../docs/eye-displays.md). They react on 
 
 | Situation | Eyes | Priority |
 |---|---|---|
+| Lucy's mood (from the [head daemon](../head/README.md)) | Angry, excited or focused, with the gaze in step with the head | 0 (overrides all) |
 | Pat | Lower lids rise into happy crescents for 1.5 s, then a slow blink | 1 (highest) |
 | Phone raised | Inner upper-lid corners drop toward the beak, mirrored; direct stare; no blinking | 2 |
 | Conversation | Listening: wide and centred. Thinking: squint and glance aside. Speaking: look back, showing the reply's mood (happy, curious, annoyed, sad or neutral) and holding it 2.5 s after the reply ends | 3 |
@@ -61,6 +62,7 @@ Producers call `client.send(event)`. It sends one JSON datagram to `$XDG_RUNTIME
 | `{"type": "pat"}` | Touch on the head. |
 | `{"type": "voice", "state": "listening" \| "thinking" \| "speaking" \| "idle", "delay_s": 0, "for_s": 20}` | Conversation state. `delay_s` starts it later, for example when queued audio becomes audible. `for_s` overrides the timeout (listening 62 s, thinking 120 s, speaking 20 s). |
 
+| `{"type": "drive", "mood": "angry" \| "excited" \| "focused" \| "none", "gx": 0.2, "gy": 0.0, "blink": true}` | From `head/headd.py` only, at 20 Hz while a mood is active. Sets the expression and gaze in step with the head; `blink` gives one happy blink. Expires 0.5 s after the last one; `"none"` hands back at once. |
 | `{"type": "mood", "mood": "happy" \| "curious" \| "annoyed" \| "sad" \| "neutral"}` | Mood of the reply being spoken. The voice app sends it; a new listening or thinking state clears it. |
 
 Any event may carry `for_s` to change its expiry, up to 300 s. From the command line: `python3 client.py '{"type":"pat"}'`.
