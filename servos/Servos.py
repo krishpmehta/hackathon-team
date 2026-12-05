@@ -35,6 +35,7 @@ WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
 FOCUSED_FLAP_MAX = 12     # deg, small flaps while focused
 FOCUSED_NECK_LIMIT = 20   # deg, neck stays near centre while focused
+FOCUSED_FLAPS = 3         # small flaps when focused starts, then the wings rest
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 SPEED_FAST = 3000         # steps/s
@@ -180,12 +181,14 @@ class MoodPlayer(threading.Thread):
                 self.wait(1.2, v)
 
     def focused(self, v):
-        # small slow flaps, neck gently follows the target
+        # a few small slow flaps, then wings rest; neck keeps gently following the target
         flap_up = True
         next_flap = 0.0
+        moves_left = FOCUSED_FLAPS * 2      # each flap = up + down
         while True:
             now = time.time()
-            if now >= next_flap:
+            if moves_left > 0 and now >= next_flap:
+                moves_left -= 1
                 deg = FOCUSED_FLAP_MAX if flap_up else WING_MIN
                 self.bus.write(wing_pos(deg), SPEED_SLOW, ACC_SLOW)
                 next_flap = now + travel_time(WING_MIN, FOCUSED_FLAP_MAX, SPEED_SLOW) + 0.4

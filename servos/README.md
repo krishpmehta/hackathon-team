@@ -1,4 +1,4 @@
-# Servos
+﻿# Servos
 
 `Servos.py` moves the owl's wings and neck for the mood that `main.py` publishes. See [docs/architecture.md](../docs/architecture.md).
 
@@ -8,27 +8,27 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 | ID | Joint | Range | Notes |
 |---|---|---|---|
-| 2 | Left wing | 5° (rest) to 26° | |
-| 4 | Right wing | 5° to 26°, mirrored | `RIGHT_WING_DIR = -1` |
-| 3 | Neck turn | ±45° | C044 (1:191, fast). Flip `NECK_DIR` if following goes the wrong way |
+| 2 | Left wing | 5Â° (rest) to 26Â° | |
+| 4 | Right wing | 5Â° to 26Â°, mirrored | `RIGHT_WING_DIR = -1` |
+| 3 | Neck turn | Â±45Â° | C044 (1:191, fast). Flip `NECK_DIR` if following goes the wrong way |
 
-0° is servo position 2048. 1° is about 11.4 steps.
+0Â° is servo position 2048. 1Â° is about 11.4 steps.
 
 ## Moods
 
 | Mood | Entry gesture | While it lasts |
 |---|---|---|
-| `angry` | One big, fast flap (5° → 26° → 5°) | Still |
-| `happy` | Three flaps, full range | Small neck wiggle (±6°) |
-| `focused` | none | Small slow flaps (5° to 12°), neck follows `robot/target` within ±20° |
-| `idle` | Wings to rest | Slow look-around (±30°) |
+| `angry` | One big, fast flap (5Â° â†’ 26Â° â†’ 5Â°) | Still |
+| `happy` | Three flaps, full range | Small neck wiggle (Â±6Â°) |
+| `focused` | none | Small slow flaps (5Â° to 12Â°), neck follows `robot/target` within Â±20Â° |
+| `idle` | Wings to rest | Slow look-around (Â±30Â°) |
 
-A new mood interrupts the current gesture. On exit the wings go to 5°, the neck to centre, and torque turns off.
+A new mood interrupts the current gesture. On exit the wings go to 5Â°, the neck to centre, and torque turns off.
 
 ## Topics
 
 - `robot/mood`: `idle`, `happy`, `focused` or `angry`
-- `robot/target`: `{"x": 0.25}` (−1 left … +1 right, 0 = image centre) or `null`. Proposed format, to be agreed with `main.py` and the eyes.
+- `robot/target`: `{"x": 0.25}` (âˆ’1 left â€¦ +1 right, 0 = image centre) or `null`. Proposed format, to be agreed with `main.py` and the eyes.
 
 ## Run
 
