@@ -163,8 +163,8 @@ class MoodPlayer(threading.Thread):
 
     def wings(self, deg, speed, acc, version):
         self.bus.write(wing_pos(deg), speed, acc)
-        self.wait(travel_time(self.wing_deg, deg, speed, acc), version)
-        self.wing_deg = deg
+        start, self.wing_deg = self.wing_deg, deg   # the servo heads there even if interrupted
+        self.wait(travel_time(start, deg, speed, acc), version)
 
     def neck(self, deg, speed, acc):
         self.neck_deg = clamp(deg, -NECK_LIMIT, NECK_LIMIT)
@@ -277,7 +277,10 @@ def run_keyboard(player):
             return
         if line.startswith("x "):
             arg = line[2:].strip()
-            player.set_target(None if arg == "none" else float(arg))
+            try:
+                player.set_target(None if arg == "none" else float(arg))
+            except ValueError:
+                print("x needs a number from -1 to 1, or 'none'")
         elif line:
             player.set_mood(line)
 

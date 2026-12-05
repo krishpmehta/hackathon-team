@@ -29,7 +29,7 @@ Everything runs on the Raspberry Pi 5. The camera detects, `main.py` decides, an
 |---|---|---|---|
 | Camera service | Only program that opens the camera. Runs YOLO and the tracker on the camera, labels 0 (person) and 67 (phone). Keeps person and phone detections above the confidence threshold and publishes them with a heartbeat. | `vision/` | Tamanna |
 | `main.py` | State machine. Turns tracks, pats and voice into one mood and one target. Falls back to a safe state when the heartbeat stops. | | |
-| `Servos.py` | Plays an entry gesture when the mood changes, then the mood's idle loop. Aims the head at `robot/target`. | | |
+| `Servos.py` | Plays an entry gesture when the mood changes, then the mood's idle loop. Aims the head at `robot/target`. | `servos/` | Ishan |
 | `display.py` | Shows the eyes for the current mood and points the gaze at `robot/target`. | `eyes/` | |
 
 ## Topics
@@ -59,7 +59,7 @@ Agree on these first. They are the only interface between the parts.
 | Eyes | `eyes/eyesd.py` takes JSON datagrams on a Unix socket and runs its own rules (pat → phone → conversation → person → idle) | `display.py` subscribes to `robot/mood` and `robot/target` and stops deciding on its own |
 | Moods | The eyes use `happy`, `curious`, `annoyed`, `sad`, `neutral` from the voice app | One mood set, owned by `main.py` |
 | Voice and pat | Send events straight to the eyes | Feed `main.py` instead |
-| `main.py`, `Servos.py` | Do not exist | To be written |
+| `main.py` | Does not exist | To be written |
 | Transition table | Not written | Input → mood, with hold times |
 | "Phone raised" | Not defined | How the camera tells a raised phone from a phone in view |
 

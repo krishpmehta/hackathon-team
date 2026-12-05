@@ -1,4 +1,4 @@
-﻿# Servos
+# Servos
 
 `Servos.py` moves the owl's wings and neck for the mood that `main.py` publishes. See [docs/architecture.md](../docs/architecture.md).
 
@@ -18,9 +18,9 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 | Mood | Entry gesture | While it lasts |
 |---|---|---|
-| `angry` | One big, fast flap (5° → 26° → 5°) | Still |
+| `angry` | Two small twitches, one big flap that speeds up (5° → 26°), a shudder at the top, then a slam down to 5° | Still |
 | `happy` | Three flaps, full range | Still |
-| `focused` | 3 small slow flaps (5° to 12°), then wings rest | Neck follows `robot/target` within ±20° |
+| `focused` | 6 small slow flaps (5° to 12°), then wings rest | Neck follows `robot/target` within ±20° |
 | `idle` | Wings to rest | Slow look-around (±30°) |
 
 A new mood interrupts the current gesture. On exit the wings go to 5°, the neck to centre, and torque turns off.

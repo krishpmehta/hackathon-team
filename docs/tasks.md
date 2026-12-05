@@ -10,3 +10,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [ ] Calibrate eye openings to the CAD face and check readability on the mounted robot · eyes · feat/owl-eyes
 - [x] Connect the OAK-D-LITE-AF to the Pi and run depthai in a 64-bit container (see vision/README.md) · Tamanna · feat/vision
 - [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · Tamanna · feat/vision
+- [x] Wing and neck mood gestures driven by robot/mood and robot/target (see servos/README.md) · Ishan · feat/servos
