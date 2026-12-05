@@ -72,9 +72,23 @@ class MoodTests(unittest.TestCase):
             robot.turn("Why is the sky blue?", history, events.append,
                        lambda phrase, started: spoken.append(phrase))
         self.assertEqual(events[0], {"event": "mood", "mood": "curious"})
+        visible = "".join(e["text"] for e in events if e["event"] == "reply_delta")
+        self.assertEqual(visible.strip(), events[-1]["reply"])
         self.assertEqual(spoken, ["Ooh, light bends!", "Fun."])
         self.assertEqual(events[-1]["reply"], "Ooh, light bends! Fun.")
         self.assertEqual(history[-1]["content"], "[curious] Ooh, light bends! Fun.")
+
+    def test_first_clause_splitting_is_optional(self):
+        chunks = ["[happy] When the sun sets,", " owls wake up."]
+        for flag, expected in (("0", ["When the sun sets, owls wake up."]),
+                               ("1", ["When the sun sets,", "owls wake up."])):
+            spoken = []
+            with patch.dict(robot.os.environ, VOICE_EARLY_CLAUSE=flag), patch.object(
+                robot, "generate", return_value=iter(chunks)
+            ):
+                robot.turn("When do owls wake up?", [], lambda event: None,
+                           lambda phrase, started: spoken.append(phrase))
+            self.assertEqual(spoken, expected)
 
     def test_untagged_reply_still_works(self):
         events = []

@@ -24,4 +24,5 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Refresh Markdown guides and GitHub README · docs · main
 
 - [x] Squint from both lids in focused and person-tracking modes · eyes · main
-- [ ] Servos follow the eyes' emotion (`Servos.py --face`), deploy and check on the robot · servos · feat/face-servos
+- [x] Servos follow the eyes' emotion (`Servos.py --face`), deploy and check on the robot · servos · feat/face-servos
+- [x] Stream Lucy’s replies, configure her personality and voice independently, and benchmark typed turns on the Pi · voice · main

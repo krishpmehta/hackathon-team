@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+from pathlib import Path
 import queue
 import re
 import subprocess
@@ -15,10 +16,20 @@ import urllib.parse
 import urllib.request
 import wave
 
-SYSTEM = ("You are a friendly robot. Speak naturally in one or two short sentences. "
-          "Start your reply with a tag for how the message makes you feel: "
-          "[happy], [curious], [annoyed], [sad] or [neutral]. "
-          "Example: [curious] Ooh, what a fun question! I think it is about light.")
+SYSTEM = ("You are Lucy, a friendly, curious owl robot. Answer the question directly. "
+          "Use a short opening sentence and at most one more sentence. "
+          "Start with one silent mood tag: [happy], [curious], [annoyed], [sad] or [neutral].")
+
+
+def personality_prompt():
+    path = Path.home() / ".config/pi-voice/personality.txt"
+    try:
+        personality = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return SYSTEM
+    return SYSTEM + "\nCharacter notes: " + personality if personality else SYSTEM
+
+
 CLOCK = time.monotonic
 MOODS = ("happy", "curious", "annoyed", "sad", "neutral")
 # llama.cpp grammar: the reply must open with exactly one mood tag, and no tag can be spoken later.
@@ -132,7 +143,13 @@ def play_phrase(text, started):
             raise RuntimeError("No audio played. Check the ALSA output device.")
 
 
-def turn(text, history, emit, speaker=None):
+def turn(text, history, output, speaker=None):
+    write_lock = threading.Lock()
+
+    def emit(event):
+        with write_lock:
+            output(event)
+
     start = CLOCK()
     jobs = queue.Queue()
     errors = []
@@ -159,6 +176,7 @@ def turn(text, history, emit, speaker=None):
     head = ""           # opening text, held back until the mood tag is known
     mood_known = False
     first_phrase = None
+    early_clause = os.getenv("VOICE_EARLY_CLAUSE") == "1"
 
     def enqueue(phrase):
         nonlocal first_phrase
@@ -167,7 +185,7 @@ def turn(text, history, emit, speaker=None):
         jobs.put(phrase.strip())
 
     try:
-        for token in generate([{"role": "system", "content": SYSTEM}, *history, user]):
+        for token in generate([{"role": "system", "content": personality_prompt()}, *history, user]):
             raw += token
             if not mood_known:
                 head += token
@@ -177,14 +195,20 @@ def turn(text, history, emit, speaker=None):
                 tag, token = split
                 mood_known = True
                 emit({"event": "mood", "mood": mood_for(text, tag)})
+            if token:
+                emit({"event": "reply_delta", "text": token})
             pending += token
             reply += token
-            if re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" ")):
+            first_clause = (early_clause and first_phrase is None and len(pending.split()) >= 4
+                           and re.search(r"[,;:]\s*$", pending))
+            if first_clause or re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" ")):
                 enqueue(pending)
                 pending = ""
         if not mood_known:
             tag, rest = split_tag(head, final=True)
             emit({"event": "mood", "mood": mood_for(text, tag)})
+            if rest:
+                emit({"event": "reply_delta", "text": rest})
             pending += rest
             reply += rest
         if pending.strip():

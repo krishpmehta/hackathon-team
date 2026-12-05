@@ -17,6 +17,22 @@ The browser sends recordings and typed questions to the Pi through Cloudflare wh
 
 The Pi was tested with a recorded question followed by a typed follow-up. It transcribed the recording, recalled the name, and returned ElevenLabs audio. The public link was also tested with a typed question. Microphone and Bluetooth playback on a physical iPhone still need a device check. [Deployment and test notes](../docs/handoffs/feat-pi-voice.md)
 
+## Give Lucy your own voice and personality
+
+Choose a voice in your ElevenLabs account and copy its voice ID. On the prepared Pi, run the following from the deployed voice directory, substituting your chosen ID.
+
+```sh
+cd ~/pi-voice
+python3 configure.py --voice-id YOUR_VOICE_ID
+systemctl --user restart pi-voice.service
+```
+
+The voice-only command preserves the existing API key, pairing code, and other settings. For first-time setup, run `python3 configure.py` to enter both the key and voice ID. The speech model is ElevenLabs Flash v2.5.
+
+To shape Lucy’s wording, put a short plain-text description in `~/.config/pi-voice/personality.txt` on the Pi. For example, “Lucy has a dry sense of humor. Use it sparingly. When someone sounds upset, answer gently.” The next turn reads the file. With no character notes Lucy uses her default friendly, curious owl personality.
+
+The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. To audition earlier phrasing, set `VOICE_EARLY_CLAUSE=1` in the Pi voice environment file and restart the service. This allows the first speech request at a comma, colon, or semicolon after four words. The default keeps sentence boundaries and the existing long-phrase fallback.
+
 ## Install on the Pi
 
 From this checkout on the Mac, copy the voice directory. These commands assume key or interactive SSH access and a Pi 5 running Raspberry Pi OS with a 64-bit kernel with internet access, sudo, and several GB of free disk space.

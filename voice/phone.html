@@ -273,16 +273,17 @@ function appendMessage(role, text) {
   messages.append(row);
   messages.tabIndex = 0;
   messages.scrollTop = messages.scrollHeight;
+  return content;
 }
 
-function showTiming(upload, transcription, firstPhrase, firstAudio, isVoice) {
+function showTiming(upload, transcription, firstPhrase, firstAudio, isVoice, firstText, completed) {
   recentTimes.push(firstAudio);
   if (recentTimes.length > 5) recentTimes.shift();
   const sorted = [...recentTimes].sort((a, b) => a - b);
   const median = (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
   const seconds = value => value.toFixed(2) + ' s';
   const playback = isVoice ? 'stop to playback' : 'send to playback';
-  el('timing').textContent = `Upload + acknowledgement ${seconds(upload)} · transcription ${seconds(transcription)} · first phrase ${seconds(firstPhrase)} · ${playback} ${seconds(firstAudio)} · last ${sorted.length} turns: median ${seconds(median)}, slowest ${seconds(sorted.at(-1))}`;
+  el('timing').textContent = `Upload + acknowledgement ${seconds(upload)} · first text ${seconds(firstText)} · complete reply ${seconds(completed)} · transcription ${seconds(transcription)} · first phrase ${seconds(firstPhrase)} · ${playback} ${seconds(firstAudio)} · last ${sorted.length} turns: median ${seconds(median)}, slowest ${seconds(sorted.at(-1))}`;
   el('metrics').hidden = false;
 }
 
@@ -335,7 +336,7 @@ async function submit(body, contentType, token, started) {
   const decoder = new TextDecoder();
   const isSse = response.headers.get('Content-Type')?.startsWith('text/event-stream');
   let pending = '', carry = '', at = 0, audioStart;
-  let firstAudio, upload, transcription, reply, audioUnavailable;
+  let firstAudio, firstText, completed, upload, transcription, reply, audioUnavailable, replyContent;
 
   function receive(event) {
     switch (event.event) {
@@ -349,6 +350,13 @@ async function submit(body, contentType, token, started) {
         if (event.text) appendMessage('You', event.text);
         transcription = event.transcription_s;
         setState('processing', 'Pi is thinking…');
+        break;
+      case 'reply_delta':
+        if (!replyContent && !event.text.trim()) break;
+        firstText ??= (performance.now() - started) / 1000;
+        replyContent ??= appendMessage('Lucy', '');
+        replyContent.append(event.text);
+        messages.scrollTop = messages.scrollHeight;
         break;
       case 'pcm': {
         if (audioUnavailable || ctx?.state !== 'running') {
@@ -384,8 +392,11 @@ async function submit(body, contentType, token, started) {
         break;
       }
       case 'done':
+        completed = (performance.now() - started) / 1000;
+        firstText ??= completed;
         reply = event;
-        appendMessage('Pi', event.reply);
+        if (replyContent) replyContent.textContent = event.reply;
+        else appendMessage('Lucy', event.reply);
         audioUnavailable ||= Boolean(event.audio_error);
         if (audioStart !== undefined) {
           const now = ctx.currentTime;
@@ -419,7 +430,7 @@ async function submit(body, contentType, token, started) {
 
   if (firstAudio !== undefined) {
     if (!audioUnavailable && [upload, transcription, reply.first_phrase_s].every(Number.isFinite)) {
-      showTiming(upload, transcription, reply.first_phrase_s, firstAudio, isVoice);
+      showTiming(upload, transcription, reply.first_phrase_s, firstAudio, isVoice, firstText, completed);
     }
     await new Promise(resolve => setTimeout(resolve, Math.max(0, at - ctx.currentTime) * 1000));
   }
