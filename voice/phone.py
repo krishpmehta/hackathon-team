@@ -2,6 +2,7 @@
 import base64
 from collections import OrderedDict
 import hmac
+import io
 import json
 import math
 import os
@@ -10,6 +11,8 @@ import secrets
 import socket
 import threading
 import time
+from urllib.request import urlopen
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -32,6 +35,51 @@ if not re.fullmatch(r"[A-Za-z0-9_-]{32}", TOKEN):          # the /join/ route ex
 conversations = OrderedDict()
 busy = threading.Lock()
 EYE_STATES = {"listening", "thinking", "speaking", "idle"}
+
+
+PHONE_JOKES = ("Teri maa ka bhosda.",)
+REACTION_COOLDOWN = 12.0
+reaction_lock = threading.Lock()
+phone_visible = False
+last_reaction = -math.inf
+next_joke = 0
+joke_audio = {}
+
+
+def phone_reaction(now):
+    """Claim one reaction per phone sighting across paired browsers."""
+    global phone_visible, last_reaction, next_joke
+    try:
+        with urlopen("http://127.0.0.1:8091/state", timeout=0.4) as response:
+            detected = json.load(response)["phone"]
+    except (OSError, ValueError, KeyError):
+        return None
+    with reaction_lock:
+        if detected is False:
+            phone_visible = False
+            return None
+        if detected is not True or phone_visible or busy.locked():
+            return None
+        phone_visible = True
+        if now - last_reaction < REACTION_COOLDOWN:
+            return None
+        last_reaction = now
+        joke = PHONE_JOKES[next_joke]
+        next_joke = (next_joke + 1) % len(PHONE_JOKES)
+        return joke
+
+
+def reaction_wav(joke):
+    if joke not in joke_audio:
+        pcm = b"".join(robot.stream_phrase(joke))
+        if not pcm or len(pcm) % 2:
+            raise ValueError("Invalid reaction audio")
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as wav:
+            wav.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            wav.writeframes(pcm)
+        joke_audio[joke] = buffer.getvalue()
+    return joke_audio[joke]
 
 
 def eye_socket():
@@ -111,8 +159,27 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def reaction(self):
+        joke = phone_reaction(time.monotonic())
+        if joke is None:
+            self.send_response(204)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        try:
+            audio = reaction_wav(joke)
+        except (OSError, ValueError):
+            self.send_error(502, "Reaction audio unavailable")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(audio)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(audio)
+
     def do_POST(self):
-        if self.path not in ("/turn", "/eyes"):
+        if self.path not in ("/turn", "/eyes", "/reaction"):
             self.send_error(404)
             return
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -121,6 +188,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/eyes":
             self.eye_event()
+            return
+        if self.path == "/reaction":
+            self.reaction()
             return
         session_id = self.headers.get("X-Voice-Session")
         if session_id is not None and not re.fullmatch(r"[a-f0-9]{32}", session_id):

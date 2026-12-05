@@ -6,16 +6,18 @@ Two animated eyes on the [ST7735R TFTs](../docs/eye-displays.md). They react on 
 |---|---|---|
 | Mood drive event (from the earlier [head daemon](../head/README.md)) | Angry, excited or focused, with the gaze in step with the head | 0 (overrides all) |
 | Pat | Lower lids rise into happy crescents for 1.5 s, then a slow blink | 1 |
-| Phone raised | Inner upper-lid corners drop toward the beak, mirrored; direct stare; no blinking | 2 |
+| Phone raised | Vivid red irises, with the inner upper-lid corners angled down toward the beak and a steady glare | 2 |
 | Conversation | Listening: wide and centred. Thinking: squint and glance aside. Speaking: look back, showing the reply's mood (happy, curious, annoyed, sad or neutral) and holding it 2.5 s after the reply ends | 3 |
 | Person present | Widen once in greeting, then squint from both upper and lower lids while following the person | 4 |
-| Nobody | Calm: a blink every 2.5–6.5 s and a slow, small glance aside every 7–14 s | 5 |
+| Nobody | Blinks every 2.5–6.5 s with the gaze at center | 5 |
 
 When a higher-priority situation ends, the eyes return to the next one that is still active. Every situation expires on its own: a phone after 1.5 s without a sighting, a person after 2 s, a voice state after its timeout. A crashed tracker or a closed browser therefore lets the eyes settle back to idle.
 
 The camera tracker requests excitement for four seconds when a person comes within 0.15 m, or fills the frame while depth is unavailable. Raising arms and dancing have been removed as excitement triggers. A phone reaction takes priority over excitement. The earlier head daemon converts tracker moods to eye `drive` events. The MQTT eye adapter is pending integration.
 
 Focused drive events use the same two-lid squint as ordinary person tracking. The gaze continues following the target while both lids narrow.
+
+During active interactions, Lucy adds a brief random left or right glance after 1.8–4.2 s, then returns to her current gaze. About 78% of these glances go to the right as a person faces Lucy, and those glances reach farther. Idle and phone detection suppress these glances.
 
 ## Run on the Pi
 

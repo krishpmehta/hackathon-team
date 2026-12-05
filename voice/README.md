@@ -33,6 +33,8 @@ To shape Lucy’s wording, put a short plain-text description in `~/.config/pi-v
 
 The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. To audition earlier phrasing, set `VOICE_EARLY_CLAUSE=1` in the Pi voice environment file and restart the service. This allows the first speech request at a comma, colon, or semicolon after four words. The default keeps sentence boundaries and the existing long-phrase fallback.
 
+When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Start recording** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
+
 ## Install on the Pi
 
 From this checkout on the Mac, copy the voice directory. These commands assume key or interactive SSH access and a Pi 5 running Raspberry Pi OS with a 64-bit kernel with internet access, sudo, and several GB of free disk space.

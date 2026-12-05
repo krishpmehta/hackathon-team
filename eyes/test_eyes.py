@@ -88,19 +88,57 @@ class BehaviorTests(unittest.TestCase):
         b.handle({"type": "mood", "mood": "furious"}, 7)              # unknown moods are ignored
         self.assertEqual(b.situation(7.2)[0], "speaking")
 
-    def test_idle_is_calm(self):
-        """Two idle minutes: no squints, small glances, roughly one every 7-14 s."""
+    def test_glances_vary_during_tracking_but_not_idle(self):
         b = brain()
-        glances, previous = 0, None
-        for k in range(20 * 120):
-            b.update(k / 20)
-            mode, target = b.situation(k / 20)
-            self.assertEqual(mode, "idle")
-            self.assertAlmostEqual(target.upper, 0.18)
-            self.assertLessEqual(abs(target.gx), 0.5)
-            glances += b.glance is not None and previous is None
+        directions = set()
+        for frame in range(20 * 60):
+            now = frame / 20
+            if frame < 20 * 45 and frame % 20 == 0:
+                b.handle({"type": "person", "present": True, "x": 0.4}, now)
+            if frame == 20 * 45:
+                b.handle({"type": "person", "present": False}, now)
+            pose = b.update(now)
+            if frame >= 20 * 45:
+                self.assertIsNone(b.glance)
+            elif pose.gx <= -0.5 or pose.gx >= 0.5:
+                directions.add(pose.gx > 0)
+        self.assertEqual(directions, {True, False})
+        self.assertAlmostEqual(b.pose.gx, 0.0)
+
+    def test_random_glances_reach_farther_and_favor_viewers_right(self):
+        b = brain()
+        looks = [[], []]
+        previous = None
+        for frame in range(20 * 240):
+            now = frame / 20
+            if frame % 20 == 0:
+                b.handle({"type": "person", "present": True}, now)
+            b.update(now)
+            if b.glance and b.glance != previous:
+                gx = b.glance[1]
+                looks[gx > 0].append(abs(gx))
             previous = b.glance
-        self.assertTrue(6 <= glances <= 14, glances)
+        left, right = looks
+        self.assertTrue(left and right)
+        self.assertGreater(len(right), 2 * len(left))
+        self.assertGreater(min(right), max(left))
+        self.assertGreater(min(left), 1.0)
+
+    def test_phone_suppresses_glances_even_when_drive_overrides_phone_pose(self):
+        b = brain()
+        b.handle({"type": "voice", "state": "listening"}, 0)
+        b.update(0)
+        b.update(b.next_glance)
+        self.assertIsNotNone(b.glance)
+        now = b.last
+        b.handle({"type": "phone", "seen": True}, now)
+        b.handle({"type": "drive", "mood": "focused", "gx": 0.4}, now)
+        b.update(now + 0.05)
+        self.assertEqual(b.mode, "drive focused")
+        self.assertIsNone(b.glance)
+        b.update(now + 2.0)
+        self.assertEqual(b.mode, "listening")
+        self.assertIsNone(b.glance)
 
     def test_drive_overrides_and_expires(self):
         """The head daemon's moods win over everything else and lapse if it stops sending."""

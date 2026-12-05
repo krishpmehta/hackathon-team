@@ -25,3 +25,6 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 
 - [x] Squint from both lids in focused and person-tracking modes · eyes · main
 - [x] Stream Lucy’s replies, configure her personality and voice independently, and benchmark typed turns on the Pi · voice · main
+- [x] Give Lucy a distinct owl personality and refresh the phone interface · voice · main
+- [x] Add quick randomized left and right looks during active interactions without a phone · eyes · main
+- [x] Play short Lucy jokes on the paired phone when the camera detects a phone · voice · main

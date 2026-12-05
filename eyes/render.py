@@ -8,22 +8,25 @@ import st7735
 
 # Design defaults: tune freely.
 BACKGROUND = (0, 0, 0)          # outside the opening
-SCLERA = (28, 16, 6)            # inside the opening, behind the iris
-IRIS_OUTER = (150, 70, 0)
-IRIS_INNER = (255, 176, 20)
+SCLERA = (57, 49, 41)            # inside the opening, behind the iris
+IRIS_OUTER = (185, 161, 133)
+IRIS_INNER = (255, 234, 203)
+RED_OUTER = (203, 19, 15)         # angry iris
+RED_INNER = (255, 71, 55)
 PUPIL = (8, 4, 2)
-LID = (70, 50, 36)
+LID = (91, 76, 65)
 LID_EDGE = (20, 12, 6)
 HIGHLIGHT = (255, 250, 235)
 
 IRIS = 0.86       # iris radius / opening radius
-GAZE = 0.16       # max iris travel / opening radius
+GAZE = 0.16       # iris travel per gaze unit / opening radius
+MAX_HORIZONTAL_GAZE = 2.0
 PUPIL_R = 0.44    # pupil radius / iris radius at pupil=1
 
 
 @dataclass
 class Pose:
-    gx: float = 0.0       # gaze, -1 (display left) .. 1 (display right)
+    gx: float = 0.0       # negative points left, positive right; wide glances may exceed 1
     gy: float = 0.0       # gaze, -1 (up) .. 1 (down)
     upper: float = 0.18   # upper lid, 0 open .. 1 closed (may go slightly negative to widen)
     lower: float = 0.0    # lower lid, 0 down .. 1 raised (happy crescent)
@@ -31,6 +34,7 @@ class Pose:
     pupil: float = 1.0    # pupil scale
     squint: float = 0.0   # 0 .. 1, lower lid rises in a flat, tense line (angry squint, not a smile)
     sparkle: float = 0.0  # 0 .. 1, bigger highlight plus a second small one (excited)
+    red: float = 0.0      # 0 .. 1, iris fades from cream to red (angry)
 
     def eased(self, target, alpha):
         return Pose(*(a + (b - a) * alpha for a, b in zip(self.astuple(), target.astuple())))
@@ -52,23 +56,33 @@ class EyeRenderer:
         ImageDraw.Draw(self.mask).ellipse(self._box(self.cx, self.cy, self.r), fill=255)
         self.outside = Image.new("RGB", self.big, BACKGROUND)
         self.iris = self._iris_sprite(round(self.r * IRIS))
+        self.iris_red = self._iris_sprite(round(self.r * IRIS), RED_OUTER, RED_INNER)
+        self.blends = {}                  # red amount in 5 % steps -> blended iris, made once each
+
+    def _iris_for(self, red):
+        step = round(max(0.0, min(1.0, red)) * 20)
+        if step == 0:
+            return self.iris
+        if step not in self.blends:
+            self.blends[step] = Image.blend(self.iris, self.iris_red, step / 20)
+        return self.blends[step]
 
     @staticmethod
     def _box(x, y, r):
         return (x - r, y - r, x + r, y + r)
 
     @staticmethod
-    def _iris_sprite(r):
-        """Radial amber gradient with a dark limbal ring, drawn once."""
+    def _iris_sprite(r, outer=IRIS_OUTER, inner=IRIS_INNER):
+        """Radial gradient (cream by default) with a dark limbal ring, drawn once."""
         img = Image.new("RGBA", (2 * r + 1, 2 * r + 1), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         steps = 24
         for i in range(steps):
             t = i / (steps - 1)
             rr = round(r * (1 - t * 0.85))
-            colour = tuple(round(o + (n - o) * t ** 0.7) for o, n in zip(IRIS_OUTER, IRIS_INNER))
+            colour = tuple(round(o + (n - o) * t ** 0.7) for o, n in zip(outer, inner))
             d.ellipse((r - rr, r - rr, r + rr, r + rr), fill=colour + (255,))
-        d.ellipse((0, 0, 2 * r, 2 * r), outline=(60, 25, 0, 255), width=max(2, r // 14))
+        d.ellipse((0, 0, 2 * r, 2 * r), outline=(85, 68, 54, 255), width=max(2, r // 14))
         return img
 
     def _upper_edge(self, pose, x):
@@ -102,7 +116,7 @@ class EyeRenderer:
 
         edge = [(self.cx + outward * r * i / 40, lash_line(i / 40))
                 for i in range(-40, 41)]
-        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=(110, 82, 61))
+        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=(118, 102, 88))
         draw.line(edge, fill=LID_EDGE, width=max(1, round(1.7 * self.ss)))
 
         for u, bend, rise in ((0.09, 0.07, 0.34), (0.25, 0.12, 0.35),
@@ -124,10 +138,12 @@ class EyeRenderer:
         img = Image.new("RGB", self.big, SCLERA)
         d = ImageDraw.Draw(img)
         r = self.r
-        ix = round(self.cx + max(-1, min(1, pose.gx)) * GAZE * r)
+        gx = max(-MAX_HORIZONTAL_GAZE, min(MAX_HORIZONTAL_GAZE, pose.gx))
+        ix = round(self.cx + gx * GAZE * r)
         iy = round(self.cy + max(-1, min(1, pose.gy)) * GAZE * r)
         ir = self.iris.width // 2
-        img.paste(self.iris, (ix - ir, iy - ir), self.iris)
+        iris = self._iris_for(pose.red)
+        img.paste(iris, (ix - ir, iy - ir), iris)
         pr = ir * PUPIL_R * max(0.3, pose.pupil)
         d.ellipse(self._box(ix, iy, pr), fill=PUPIL)
         hr = ir * 0.13 * (1 + 0.8 * max(0.0, pose.sparkle))
