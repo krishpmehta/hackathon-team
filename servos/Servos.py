@@ -44,20 +44,21 @@ WING_MIN = 5              # deg, rest
 WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
 FOLLOW_NECK_LIMIT = 20    # deg, neck stays near centre while following a person
-GLANCE_LIMIT = 30         # deg, idle glances with nobody to follow
+GLANCE_LIMIT = 40         # deg, idle glances with nobody to follow
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
 TICK = 0.01               # s between setpoints (100 Hz)
-WING_VMAX = 280           # deg/s; a curve that would go faster is stretched in time
-NECK_VMAX = 220           # deg/s
+WING_VMAX = 300           # deg/s, about the servos' top speed at 7.4 V; a faster curve is stretched in time
+NECK_VMAX = 300           # deg/s
 STREAM_SPEED = 3400       # speed register while streaming (steps/s, about the servo's top speed)
 STREAM_ACC = 0            # 0 = no ramp: the servo tracks the streamed curve directly
-TEMPO = 1.0               # multiply every duration and pause (lower = snappier)
-FOLLOW_W = 11.0           # rad/s, neck spring stiffness when following a person
-FOLLOW_ZETA = 0.7         # damping < 1: a small, lively overshoot
+TEMPO = 0.5               # multiply every duration and pause (lower = snappier); 0.5 = twice as fast
+SAD_TEMPO = 1.0           # sad keeps its slow pace: slowness is what reads as sad
+FOLLOW_W = 18.0           # rad/s, neck spring stiffness when following a person
+FOLLOW_ZETA = 0.65         # damping < 1: a small, lively overshoot
 FOLLOW_GAIN = 0.6         # share of the seen offset the neck corrects at once (camera on the head)
 
 SPEED_SLOW = 420          # steps/s, only for the slow move to rest at start and exit
@@ -168,6 +169,7 @@ class MoodPlayer(threading.Thread):
         self.neck_deg = 0.0
         self.neck_vel = 0.0        # deg/s, for the following spring
         self.wing_deg = WING_MIN
+        self.tempo = TEMPO
         self.changed = threading.Event()
         self.running = True
 
@@ -203,7 +205,7 @@ class MoodPlayer(threading.Thread):
             time.sleep(0.01)
 
     def pause(self, seconds, version):
-        self.wait(seconds * TEMPO, version)
+        self.wait(seconds * self.tempo, version)
 
     def pose(self, wing, neck):
         """Send one setpoint for wings and neck. Ishan's limits always apply."""
@@ -217,9 +219,9 @@ class MoodPlayer(threading.Thread):
         time.sleep(TICK)
 
     def stretch(self, seconds, curve, d_wing=0.0, d_neck=0.0):
-        """Duration of a move: as asked (times TEMPO), but never faster than the servos allow."""
+        """Duration of a move: as asked (times the tempo), but never faster than the servos allow."""
         rate = PEAK.get(curve) or peak_rate(curve)
-        return max(seconds * TEMPO, rate * abs(d_wing) / WING_VMAX, rate * abs(d_neck) / NECK_VMAX, TICK)
+        return max(seconds * self.tempo, rate * abs(d_wing) / WING_VMAX, rate * abs(d_neck) / NECK_VMAX, TICK)
 
     def move(self, v, seconds, curve=smooth, wing=None, neck=None):
         """Wings and/or neck from where they are to a target along one curve."""
@@ -240,7 +242,7 @@ class MoodPlayer(threading.Thread):
     def shudder(self, v, seconds, amp, hz):
         """Wings tremble around where they are, dying away (decaying sine)."""
         centre = self.wing_deg
-        dur = seconds * TEMPO
+        dur = seconds * self.tempo
         start = time.monotonic()
         while (t := time.monotonic() - start) < dur:
             self.pose(centre + amp * math.exp(-3 * t / dur) * math.sin(2 * math.pi * hz * t), self.neck_deg)
@@ -258,59 +260,73 @@ class MoodPlayer(threading.Thread):
         self.wing_deg, self.neck_deg, self.neck_vel = WING_MIN, 0.0, 0.0
 
     # -- moods --
+    # Durations below are at TEMPO 1; TEMPO (0.5) halves them. Wing gestures sweep the
+    # full range, WING_MIN (5 deg) to WING_MAX (26 deg).
     def angry(self, v):
-        # 1. bristle: two sharp twitches, the head jerking left and right with them
-        for side in (-5, 5):
-            self.move(v, 0.07, snap_out, wing=10, neck=side)
-            self.move(v, 0.09, smooth, wing=WING_MIN)
+        # 1. bristle: two sharp twitches, the head jerking hard left and right with them
+        for side in (-12, 12):
+            self.move(v, 0.08, snap_out, wing=16, neck=side)
+            self.move(v, 0.10, smooth, wing=WING_MIN)
         self.move(v, 0.08, smooth, neck=0)
-        self.pause(0.1, v)
+        self.pause(0.12, v)
         # 2. the big flap: quartic, so it speeds up all the way to the top
-        self.move(v, 0.3, snap_in, wing=24)
-        # 3. shudder at the top
-        self.shudder(v, 0.4, amp=2.5, hz=7)
+        self.move(v, 0.3, snap_in, wing=WING_MAX)
+        # 3. shudder just under the top
+        self.move(v, 0.05, smooth, wing=WING_MAX - 3)
+        self.shudder(v, 0.45, amp=3, hz=7)
         # 4. slam down, again speeding up all the way, and bounce off the rest stop
         self.move(v, 0.26, snap_in, wing=WING_MIN)
-        self.move(v, 0.07, snap_out, wing=8)
+        self.move(v, 0.08, snap_out, wing=13)
         self.move(v, 0.12, smooth, wing=WING_MIN)
-        # 5. seething: a short huff every few seconds
+        # 5. seething: a hard huff every few seconds, sometimes a full angry flap
         while True:
-            self.pause(random.uniform(1.5, 3.0), v)
-            self.move(v, 0.06, snap_out, wing=9, neck=random.choice((-4, 4)))
-            self.move(v, 0.14, smooth, wing=WING_MIN, neck=0)
+            self.pause(random.uniform(1.2, 2.5), v)
+            if random.random() < 0.3:
+                self.move(v, 0.25, snap_in, wing=WING_MAX, neck=random.choice((-10, 10)))
+                self.move(v, 0.22, snap_in, wing=WING_MIN, neck=0)
+            else:
+                self.move(v, 0.07, snap_out, wing=15, neck=random.choice((-9, 9)))
+                self.move(v, 0.14, smooth, wing=WING_MIN, neck=0)
 
     def happy(self, v):
-        # three flaps that get quicker, each with a little pop past the top; the head wiggles along
+        # four full flaps that get quicker, each with a little pop back from the top;
+        # the head wiggles widely from side to side along with them
         side = random.choice((-1, 1))
-        for up, down in ((0.16, 0.15), (0.14, 0.13), (0.12, 0.12)):
-            self.move(v, up, smooth, wing=25, neck=8 * side)
-            self.move(v, 0.06, smooth, wing=22)
-            self.move(v, down, smooth, wing=6)
+        for up, down in ((0.16, 0.15), (0.14, 0.13), (0.12, 0.12), (0.11, 0.11)):
+            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side)
+            self.move(v, 0.06, smooth, wing=WING_MAX - 4)
+            self.move(v, down, smooth, wing=WING_MIN)
             side = -side
         # bouncy landing, head back to centre with an overshoot
-        self.move(v, 0.12, overshoot, wing=WING_MIN, neck=0)
-        self.move(v, 0.08, snap_out, wing=9)
+        self.move(v, 0.12, overshoot, neck=0)
+        self.move(v, 0.10, snap_out, wing=17)
+        self.move(v, 0.12, smooth, wing=WING_MIN)
+        self.move(v, 0.08, snap_out, wing=11)
         self.move(v, 0.10, smooth, wing=WING_MIN)
-        self.move(v, 0.06, snap_out, wing=7)
-        self.move(v, 0.08, smooth, wing=WING_MIN)
-        # content: a slow sway now and then
+        # content: a sway now and then, sometimes with a happy double flap
         while True:
-            self.pause(random.uniform(1.8, 3.0), v)
+            self.pause(random.uniform(1.2, 2.2), v)
             side = random.choice((-1, 1))
-            self.move(v, 0.5, smooth, neck=5 * side)
-            self.move(v, 0.5, smooth, neck=0)
+            if random.random() < 0.4:
+                for _ in range(2):
+                    self.move(v, 0.13, smooth, wing=WING_MAX, neck=10 * side)
+                    self.move(v, 0.13, smooth, wing=WING_MIN, neck=-10 * side)
+                self.move(v, 0.2, overshoot, neck=0)
+            else:
+                self.move(v, 0.5, smooth, neck=12 * side)
+                self.move(v, 0.5, smooth, neck=0)
 
     def idle(self, v):
         # Null state: present and attentive, nothing special going on.
         # The neck follows the person on the spring; with no one to follow it glances about
         # (the spring gives each glance a quick start and a small overshoot). The wings say
-        # hello with a small flap, flick when someone reappears and ruffle now and then.
-        plan = [(0.10, 10, snap_out), (0.12, WING_MIN, smooth)]
-        flick = [(0.07, 10, snap_out), (0.14, WING_MIN, smooth)]
-        ruffle = [(0.07, 9, snap_out), (0.07, 6, smooth), (0.06, 8, snap_out), (0.10, WING_MIN, smooth)]
+        # hello with a full flap, flick when someone reappears and ruffle now and then.
+        plan = [(0.12, WING_MAX, smooth), (0.14, WING_MIN, smooth)]
+        flick = [(0.08, 18, snap_out), (0.14, WING_MIN, smooth)]
+        ruffle = [(0.08, 16, snap_out), (0.08, 9, smooth), (0.07, 14, snap_out), (0.12, WING_MIN, smooth)]
 
         goal, seen_seq, last_seen = self.neck_deg, self.target_seq, -math.inf
-        next_glance = next_ruffle = time.monotonic() + random.uniform(1.0, 2.5)
+        next_glance = next_ruffle = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
         self.neck_vel = 0.0
         seg = None                       # (start, dur, from, to, curve)
         last = time.monotonic()
@@ -330,14 +346,14 @@ class MoodPlayer(threading.Thread):
                                      -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
             following = now - last_seen < 2.0
             if not following and now >= next_glance:
-                step = random.uniform(12, 30) * random.choice((-1, 1))
+                step = random.uniform(15, 40) * random.choice((-1, 1))
                 goal = clamp(goal + step if abs(goal + step) <= GLANCE_LIMIT else goal - step,
                              -GLANCE_LIMIT, GLANCE_LIMIT)
-                next_glance = now + random.uniform(1.2, 2.8) * TEMPO
+                next_glance = now + random.uniform(1.2, 2.8) * self.tempo
             if now >= next_ruffle:
                 if not plan and seg is None:
                     plan += ruffle
-                next_ruffle = now + random.uniform(4.0, 8.0) * TEMPO
+                next_ruffle = now + random.uniform(4.0, 8.0) * self.tempo
             # wings: work through the plan
             if seg is None and plan:
                 dur, to, curve = plan.pop(0)
@@ -354,18 +370,19 @@ class MoodPlayer(threading.Thread):
             self.tick(v)
 
     def sad(self, v):
-        # Nobody there: everything slows down. A long sigh, then the head turns slowly
-        # from side to side as if looking for someone, with the odd sigh in between.
-        self.move(v, 0.9, smooth, wing=8)
-        self.move(v, 1.4, smooth, wing=WING_MIN, neck=random.choice((-12, 12)))
+        # Nobody there: everything slows down (sad keeps SAD_TEMPO). A long, heavy sigh
+        # through the full wing range, then the head turns slowly from side to side as if
+        # looking for someone, with the odd sigh in between.
+        self.move(v, 1.8, smooth, wing=WING_MAX)
+        self.move(v, 2.4, smooth, wing=WING_MIN, neck=random.choice((-15, 15)))
         while True:
             self.pause(random.uniform(1.5, 3.0), v)
-            if random.random() < 0.65:
-                there = random.uniform(15, 32) * (-1 if self.neck_deg > 0 else 1)
-                self.move(v, random.uniform(1.8, 2.6), smooth, neck=there)
+            if random.random() < 0.6:
+                there = random.uniform(20, 40) * (-1 if self.neck_deg > 0 else 1)
+                self.move(v, random.uniform(2.4, 3.2), smooth, neck=there)
             else:
-                self.move(v, 0.9, smooth, wing=8)
-                self.move(v, 1.5, smooth, wing=WING_MIN)
+                self.move(v, 1.8, smooth, wing=WING_MAX)
+                self.move(v, 2.4, smooth, wing=WING_MIN)
 
     def run(self):
         self.rest()
@@ -373,6 +390,7 @@ class MoodPlayer(threading.Thread):
         while self.running:
             v = self.version
             self.changed.clear()
+            self.tempo = SAD_TEMPO if self.mood == "sad" else TEMPO
             try:
                 getattr(self, self.mood)(v)
             except Interrupted:

@@ -166,8 +166,22 @@ class Motion(unittest.TestCase):
     def test_sad(self):
         log = self.play("sad", 4.0)
         speeds = self.check(log)
-        self.assertLess(max(s[1] for s in speeds), 60)                    # the neck moves slowly
+        self.assertLess(max(s[1] for s in speeds), 80)                    # the neck moves slowly
         self.assertLess(max(s[0] for s in speeds), 30)                    # and so do the wings
+        self.assertGreater(max(w for _, w, _ in log), 20)                 # a deep sigh
+
+    def test_full_wing_range(self):
+        for mood, seconds in (("angry", 2.0), ("happy", 1.8)):
+            wings = [w for _, w, _ in self.play(mood, seconds)]
+            self.assertAlmostEqual(max(wings), Servos.WING_MAX, delta=0.3, msg=mood)
+            self.assertAlmostEqual(min(wings), Servos.WING_MIN, delta=0.3, msg=mood)
+
+    def test_twice_as_fast(self):
+        self.assertEqual(Servos.TEMPO, 0.5)
+        p = Servos.MoodPlayer(RecordingBus())
+        self.assertAlmostEqual(p.stretch(0.2, Servos.smooth, d_wing=1.0), 0.1)  # small moves: half the time
+        self.assertGreaterEqual(p.stretch(0.01, Servos.smooth, d_wing=21.0),    # big ones: the servos' top speed
+                                Servos.PEAK[Servos.smooth] * 21 / Servos.WING_VMAX - 1e-9)
 
     def test_speed_is_not_a_trapezoid(self):
         """Acceleration varies within a move: no long stretch of constant speed change."""
