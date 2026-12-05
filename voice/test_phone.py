@@ -10,6 +10,24 @@ from test_voice import clip
 
 
 class PhoneTests(unittest.TestCase):
+    def test_phone_joke_fires_once_and_rearms_after_cooldown(self):
+        import io
+
+        with patch.object(phone, "phone_visible", False), patch.object(
+            phone, "last_reaction", -float("inf")
+        ), patch.object(phone, "next_joke", 0), patch.object(
+            phone, "urlopen", side_effect=lambda *a, **k: io.BytesIO(
+                json.dumps({"phone": next(detections)}).encode()
+            )
+        ):
+            detections = iter([True, True, False, True, False, True])
+            self.assertEqual(phone.phone_reaction(0), phone.PHONE_JOKES[0])
+            self.assertIsNone(phone.phone_reaction(13))  # same sighting
+            self.assertIsNone(phone.phone_reaction(14))
+            self.assertEqual(phone.phone_reaction(15), phone.PHONE_JOKES[1 % len(phone.PHONE_JOKES)])
+            self.assertIsNone(phone.phone_reaction(16))
+            self.assertIsNone(phone.phone_reaction(17))  # too soon
+
     def setUp(self):
         phone.conversations.clear()
         server = phone.ThreadingHTTPServer(("127.0.0.1", 0), phone.Handler)
@@ -121,6 +139,6 @@ class PhoneTests(unittest.TestCase):
             self.assertEqual(self.post(clip(400))[1][-1]["audio_error"], "offline")
             status, events = self.post(clip(400))
         self.assertEqual(status, 200)
-        self.assertEqual([e["event"] for e in events], ["received","transcript","pcm","playback","done"])
-        self.assertEqual(base64.b64decode(events[2]["data"]), audio)
+        self.assertEqual([e["event"] for e in events], ["received","transcript","reply_delta","pcm","playback","done"])
+        self.assertEqual(base64.b64decode(events[3]["data"]), audio)
         self.assertEqual(events[-1]["reply"], "Maya.")

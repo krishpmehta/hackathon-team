@@ -1,0 +1,12 @@
+[Unit]
+Description=Owl wings and neck, following the eyes
+
+[Service]
+WorkingDirectory=%h/owl-servos
+ExecStart=%h/owl-servos/venv/bin/python -u Servos.py --face --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94081845-if00
+Restart=always
+RestartSec=5
+TimeoutStopSec=5
+
+[Install]
+WantedBy=default.target

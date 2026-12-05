@@ -20,7 +20,7 @@ for (const type of ['audio/wav', 'application/json']) {
     const context = vm.createContext({
       document: { getElementById: element }, window: { addEventListener() {} },
       location: { pathname: '/join/' + 'a'.repeat(32), hash: '', hostname: 'localhost' },
-      URLSearchParams, crypto: require('node:crypto').webcrypto, performance,
+      URL, URLSearchParams, Blob, setInterval() {}, Audio: class { async play() {} }, crypto: require('node:crypto').webcrypto, performance,
       fetch: async (_, request) => { calls.push(request); return { status: 409 }; },
       body: type === 'audio/wav' ? new Blob(['sample']) : '{"text":"hello"}', type,
     });

@@ -1,6 +1,8 @@
 # Architecture
 
-Everything runs on the Raspberry Pi 5. The camera detects, `main.py` decides, and the outputs act. Each layer talks to the next only through named MQTT topics on one broker on the Pi.
+This document describes the target MQTT integration. `main.py` and `display.py` are pending implementation. Current camera rules live in `vision/logic.py`; `vision/track.py` sends socket events to the eye and earlier head daemons. The deployed `vision/camera.py` adapter still needs to be committed. The servo controller already consumes MQTT.
+
+The robot services run on the Raspberry Pi 5. The camera detects, `main.py` decides, and the outputs act. Each layer talks to the next only through named MQTT topics on one broker on the Pi.
 
 ```
                          PERCEPTION
@@ -56,12 +58,12 @@ Agree on these first. They are the only interface between the parts.
 
 | Item | Current code | Needed |
 |---|---|---|
-| Eyes | `eyes/eyesd.py` takes JSON datagrams on a Unix socket and runs its own rules (pat → phone → conversation → person → idle) | `display.py` subscribes to `robot/mood` and `robot/target` and stops deciding on its own |
+| Eyes | `eyes/eyesd.py` takes JSON datagrams on a Unix socket and runs its own rules (drive → pat → phone → conversation → person → idle) | `display.py` subscribes to `robot/mood` and `robot/target` and stops deciding on its own |
 | Moods | The eyes use `happy`, `curious`, `annoyed`, `sad`, `neutral` from the voice app | One mood set, owned by `main.py` |
 | Voice and pat | Send events straight to the eyes | Feed `main.py` instead |
 | `main.py` | Does not exist | To be written |
 | Transition table | Not written | Input → mood, with hold times |
-| "Phone raised" | Not defined | How the camera tells a raised phone from a phone in view |
+| "Phone raised" | Tracker accepts phones inside an expanded person box, with confidence and persistence thresholds | Define a pose-based raised-phone rule if the demo requires that distinction |
 
 ## Data model
 

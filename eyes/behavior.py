@@ -16,8 +16,8 @@ from render import Pose
 POSES = {
     "idle":      Pose(upper=0.18),
     "greet":     Pose(upper=-0.06, pupil=0.75),
-    "attentive": Pose(upper=0.08),
-    "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85, squint=0.65, red=1.0),   # phone: red squint
+    "attentive": Pose(upper=0.25, pupil=0.96, squint=0.38),  # tracking: both lids narrow
+    "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85, squint=0.65, red=1.0),   # phone: squint from above and below
     "happy":     Pose(upper=0.05, lower=0.85),
     "listening": Pose(upper=0.0, pupil=1.1),
     "thinking":  Pose(upper=0.38, gx=0.7, gy=-0.1),
@@ -33,9 +33,9 @@ MOOD_POSES = {
 }
 # Lucy's moods, driven by the head daemon. Gaze comes with each event.
 DRIVE_POSES = {
-    "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65, red=1.0),   # red, squinting, corners down
+    "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65, red=1.0),   # squinting, inner corners down
     "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2, sparkle=1.0),   # wide, happily curved, sparkling
-    "focused": Pose(upper=0.3, pupil=0.85),                 # slightly narrowed
+    "focused": POSES["attentive"],                        # same two-lid tracking squint
 }
 DRIVE_STALE_S = 0.5
 EXCITED_PULSE = (0.15, 1.6)   # excited pupils grow and shrink by this share, this many times a second
@@ -57,6 +57,11 @@ TRACK_GAIN = 0.5          # eyes add a small share of the person offset; the nec
 VOICE_TTL = {"listening": 62.0, "thinking": 120.0, "speaking": 20.0}
 BLINK_S = 0.18
 SLOW_BLINK_S = 0.6
+GLANCE_PAUSE = (1.8, 4.2)
+GLANCE_HOLD = (0.45, 0.95)
+RIGHT_GLANCE_CHANCE = 0.78
+RIGHT_GLANCE_REACH = (1.65, 1.95)
+LEFT_GLANCE_REACH = (1.3, 1.6)
 
 
 class Behavior:
@@ -77,8 +82,8 @@ class Behavior:
         self.last_greet = -math.inf
         self.blink_start, self.blink_len = -1.0, BLINK_S
         self.next_blink = now + self.rng.uniform(2.5, 6.5)
-        self.glance = None           # idle glance: (until, gx)
-        self.next_glance = now + self.rng.uniform(7, 14)
+        self.glance = None           # (until, gx)
+        self.next_glance = None
 
     # Events ---------------------------------------------------------------
     def handle(self, event, now):
@@ -152,18 +157,25 @@ class Behavior:
             base = POSES["greet" if now < self.greet_until else "attentive"]
             return ("greet" if now < self.greet_until else "tracking",
                     _with(base, gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy))
-        return "idle", self._idle(now)
+        return "idle", POSES["idle"]
 
-    def _idle(self, now):
-        """Calm on purpose: blinks and a rare, slow, small glance. Squints belong to thinking."""
+    def _with_glance(self, now, mode, target):
+        """Overlay a short sideways look on the current active expression."""
+        if mode in ("idle", "angry", "drive angry") or now < self.phone_until:
+            self.glance = self.next_glance = None
+            return target
         if self.glance and now >= self.glance[0]:
-            self.glance = None
-            self.next_glance = now + self.rng.uniform(7, 14)
+            self.glance = self.next_glance = None
+        if self.next_glance is None:
+            self.next_glance = now + self.rng.uniform(*GLANCE_PAUSE)
         if self.glance is None and now >= self.next_glance:
-            self.glance = (now + self.rng.uniform(1.2, 2.2), self.rng.choice((-1, 1)) * self.rng.uniform(0.3, 0.5))
-        if self.glance:
-            return _with(POSES["idle"], gx=self.glance[1])
-        return POSES["idle"]
+            until = now + self.rng.uniform(*GLANCE_HOLD)
+            if self.rng.random() < RIGHT_GLANCE_CHANCE:
+                offset = self.rng.uniform(*RIGHT_GLANCE_REACH)
+            else:
+                offset = -self.rng.uniform(*LEFT_GLANCE_REACH)
+            self.glance = (until, offset)
+        return _with(target, gx=self.glance[1]) if self.glance else target
 
     # Animation ------------------------------------------------------------
     def update(self, now):
@@ -173,10 +185,8 @@ class Behavior:
         if mode != self.mode:
             if self.mode == "happy":
                 self._blink(now, SLOW_BLINK_S)               # reopen from the pat with a slow blink
-            if mode != "idle":
-                self.glance = None
-                self.next_glance = now + self.rng.uniform(7, 14)
             self.mode = mode
+        target = self._with_glance(now, mode, target)
         alpha = 1 - math.exp(-dt * SPEED.get(mode, DEFAULT_SPEED))
         self.pose = self.pose.eased(target, alpha)
 

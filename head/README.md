@@ -1,4 +1,6 @@
-# Head and moods
+# Earlier head controller
+
+This implementation uses a separate socket protocol and servo mapping. For the assembled robot, use [servos/README.md](../servos/README.md), which defines wings on IDs 2/4 and the neck on ID 3. This controller must be reconciled with that mapping before hardware use. Its `drive` events document the current eye mood interface.
 
 Lucy has three moods, shown through the neck and the eyes together. One daemon, `headd.py`, runs a single mood state machine ([moods.py](moods.py)) at 50 Hz. Every tick it produces a head target and an eye expression. The head target goes through speed and acceleration limits ([motion.py](motion.py)) to the two STS3215 servos. The eye expression goes to the [eye daemon](../eyes/README.md) as a `drive` event. Because both come from the same tick, the eyes stay in step with the head.
 
@@ -6,7 +8,7 @@ Lucy has three moods, shown through the neck and the eyes together. One daemon, 
 |---|---|---|
 | **Angry** | Lowered into a glare (−6°). Short frustrated shakes (±7° at 2.6 Hz, 0.9 s bursts), with the head dipping during each burst. Pauses 0.6–1.4 s between bursts. Holds until the mood changes. | Narrowed, inner corners angled down toward the beak. No blinking. The gaze slightly counters the shake, so the glare stays on you. |
 | **Excited** | Turns side to side (±14°), bobs quickly (±5° at 2.2 Hz) and adds a quick wiggle every 4–7 s. | Wide and happily curved. The gaze leads each turn. A happy blink every 1.8–3.5 s. |
-| **Focused** | Follows the person: turns toward them horizontally and nods only for larger vertical offsets. Small offsets are ignored, so it doesn't jitter. If the person leaves the view, it holds the last spot for 2.5 s, then drifts back to neutral. | Slightly narrowed. The gaze points at the person, ahead of the head. |
+| **Focused** | Follows the person: turns toward them horizontally and nods only for larger vertical offsets. Small offsets are ignored, so it doesn't jitter. If the person leaves the view, it holds the last spot for 2.5 s, then drifts back to neutral. | Upper lids lower and lower lids rise into an attentive squint. The gaze points at the person, ahead of the head. |
 | Neutral | Rests at centre. | The eyes' own rules (idle, voice, pat, phone) take over again. |
 
 Every mood fades its motion in over 0.5 s. The motion layer keeps position and velocity continuous, so switching moods at any moment never jerks. If `headd.py` stops, the eyes return to their own rules within 0.5 s.
@@ -46,7 +48,7 @@ Log: `sudo journalctl _SYSTEMD_USER_UNIT=owl-head.service -o cat -f`.
 
 ### Face tracking for focused mode
 
-[track_face.py](track_face.py) is a stand-in tracker: OAK-D face detection that sends `person` events to the head and the eyes. Any producer of the same event can replace it, such as the planned tracker in `vision/`. It runs in the camera container:
+[track_face.py](track_face.py) is a stand-in tracker: OAK-D face detection that sends `person` events to the head and the eyes. Any producer of the same event can replace it, such as `vision/track.py`. It runs in the camera container:
 
 ```sh
 cp ~/owl-head/track_face.py ~/oak/

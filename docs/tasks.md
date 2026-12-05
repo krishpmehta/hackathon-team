@@ -2,16 +2,30 @@
 
 Format: `- [ ] task · owner · branch`. Claim before you start; tick when merged. Chunks of 1–2 hours.
 
-- [ ] Fill brief.md · all · main
-- [ ] Fill architecture.md and assign owners · all · main
-- [ ] Fill AGENTS.md run commands · backend · feat/setup
+- [x] Record the project brief and demo · docs · main
+- [ ] Add official challenge name and judging criteria · team · main
+- [x] Document target architecture and current integration gaps · docs · main
+- [ ] Assign owners for MQTT coordinator and eye adapter · team · main
+- [x] Replace contributor template with run guides and the single-branch workflow · docs · main
 - [ ] Verify live Pi conversation, phone playback and five-turn latency · voice · feat/pi-voice
 - [x] Animated owl eyes on both TFTs with expression rules and voice timing · eyes · feat/owl-eyes
 - [ ] Calibrate eye openings to the CAD face and check readability on the mounted robot · eyes · feat/owl-eyes
 - [x] Connect the OAK-D-LITE-AF to the Pi and run depthai in a 64-bit container (see vision/README.md) · Tamanna · feat/vision
 - [x] Mood system (angry, excited, focused): head daemon, servo driver, eye drive event, manual control · moods · feat/moods
 - [ ] Calibrate neck servos (port, ids, centres, signs) on the assembled robot · moods · feat/moods
-- [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · Tamanna · feat/vision
+- [x] Person/phone tracking rules and eye event routing · vision · main
+- [ ] Commit deployed vision/camera.py adapter and verify a fresh checkout on the Pi · vision · main
+- [ ] Implement physical touch input · sensors · main
+- [ ] Implement main.py and display.py MQTT integration · team · main
 
 - [x] Add curved eyelashes and remove arm-raise and dance excitement triggers · eyes/vision · fix/eyes-and-gesture-rules
 - [x] Wing and neck mood gestures driven by robot/mood and robot/target (see servos/README.md) · Ishan · feat/servos
+
+- [x] Refresh Markdown guides and GitHub README · docs · main
+
+- [x] Squint from both lids in focused and person-tracking modes · eyes · main
+- [x] Servos follow the eyes' emotion (`Servos.py --face`), deploy and check on the robot · servos · feat/face-servos
+- [x] Stream Lucy’s replies, configure her personality and voice independently, and benchmark typed turns on the Pi · voice · main
+- [x] Give Lucy a distinct owl personality and refresh the phone interface · voice · main
+- [x] Add quick randomized left and right looks during active interactions without a phone · eyes · main
+- [x] Play short Lucy jokes on the paired phone when the camera detects a phone · voice · main
