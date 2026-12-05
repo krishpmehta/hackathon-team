@@ -67,11 +67,21 @@ def main():
     logic = Logic(phone_rule=a.phone_rule, moods=a.moods)
     frames = recording(a.source) if a.source else camera(a.view)
     print(f"track: phone rule {a.phone_rule}, moods {'on' if a.moods else 'off'}", file=sys.stderr, flush=True)
+    ages = []
     try:
         for frame in frames:
+            if a.verbose and not a.source:
+                ages.append(time.monotonic() - frame["t"])        # same clock in the container
+                if len(ages) == 30:
+                    print(f"frames arrive {1000 * sum(ages) / len(ages):.0f} ms old on average "
+                          f"(max {1000 * max(ages):.0f} ms)", flush=True)
+                    ages = []
+            was_seen = logic.phone_seen
             for event in logic.update(frame):
                 for name in targets(event):
                     send(event, name)
+            if a.verbose and logic.phone_seen and not was_seen:
+                print(f"phone confirmed {1000 * logic.phone_latency:.0f} ms after first sighting", flush=True)
     except KeyboardInterrupt:
         pass
 

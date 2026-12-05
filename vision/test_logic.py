@@ -83,12 +83,45 @@ class PersonTests(unittest.TestCase):
 
 
 class PhoneTests(unittest.TestCase):
-    def test_phone_in_hand(self):
-        ev = run(Logic(), steady(2, [person(LEFT), phone(IN_HAND)]))
+    def first_phone(self, frames, **kw):
+        return next((t for t, e in run(Logic(**kw), frames) if e["type"] == "phone"), None)
+
+    def test_sure_phone_reacts_on_first_frame(self):
+        ev = run(Logic(), steady(2, [person(LEFT), phone(IN_HAND, conf=0.7)]))
         phones = [t for t, e in ev if e["type"] == "phone"]
-        self.assertTrue(phones)
-        self.assertAlmostEqual(phones[0], 2 / FPS, delta=1e-3)        # third frame
+        self.assertEqual(phones[0], 0.0)
         self.assertGreaterEqual(len(phones), 8)             # repeated while seen
+
+    def test_weak_phone_needs_two_of_three(self):
+        self.assertAlmostEqual(self.first_phone(steady(1, [person(LEFT), phone(IN_HAND, conf=0.3)])),
+                               1 / FPS, delta=1e-3)          # second frame
+        pattern = [0.3, 0, 0, 0.3, 0, 0] * 5                 # never two in three
+        frames = [(i / FPS, [person(LEFT)] + ([phone(IN_HAND, conf=c)] if c else [])) for i, c in enumerate(pattern)]
+        self.assertIsNone(self.first_phone(frames))
+
+    def test_too_weak_phone_ignored(self):
+        self.assertIsNone(self.first_phone(steady(2, [person(LEFT), phone(IN_HAND, conf=0.22)])))
+
+    def test_latency_is_measured(self):
+        logic = Logic()
+        run(logic, steady(1, [person(LEFT), phone(IN_HAND, conf=0.3)]))
+        self.assertAlmostEqual(logic.phone_latency, 1 / FPS, delta=1e-3)
+
+    def test_flicker_keeps_phone_seen(self):
+        # Seen, then only weak or missing detections with gaps under 1.5 s: never cleared.
+        frames = steady(0.5, [person(LEFT), phone(IN_HAND, conf=0.7)])
+        for k in range(4):
+            frames += steady(1.0, [person(LEFT)], start=0.5 + k * 1.2)
+            frames += steady(0.2, [person(LEFT), phone(IN_HAND, conf=0.21)], start=1.5 + k * 1.2)
+        ts = [t for t, e in run(Logic(), frames) if e["type"] == "phone"]
+        gaps = [b - a for a, b in zip(ts, ts[1:])]
+        self.assertLess(max(gaps), 0.3)                    # never dropped
+
+    def test_phone_cleared_after_gone_time(self):
+        frames = steady(1, [person(LEFT), phone(IN_HAND)]) + steady(3, [person(LEFT)], start=1.0)
+        last = max(t for t, e in run(Logic(), frames) if e["type"] == "phone")
+        self.assertGreater(last, 1.0 + 1.0)
+        self.assertLess(last, 1.0 + 1.5)
 
     def test_phone_on_table_needs_any(self):
         frames = steady(2, [person(LEFT), phone(ON_TABLE)])
@@ -103,19 +136,6 @@ class PhoneTests(unittest.TestCase):
     def test_hand_box_is_widened(self):
         just_outside = (0.36, 0.40, 0.38, 0.50)             # centre 0.37: past 0.35, within +10 %
         self.assertTrue(of_type(run(Logic(), steady(1, [person(LEFT), phone(just_outside)])), "phone"))
-
-    def test_weak_phone_ignored(self):
-        self.assertEqual(of_type(run(Logic(), steady(2, [person(LEFT), phone(IN_HAND, conf=0.3)])), "phone"), [])
-
-    def test_two_of_five_is_not_enough(self):
-        pattern = [True, False, True, False, False] * 6
-        frames = [(i / FPS, [person(LEFT)] + ([phone(IN_HAND)] if hit else [])) for i, hit in enumerate(pattern)]
-        self.assertEqual(of_type(run(Logic(), frames), "phone"), [])
-
-    def test_phone_cleared_after_one_second(self):
-        frames = steady(1, [person(LEFT), phone(IN_HAND)]) + steady(3, [person(LEFT)], start=1.0)
-        last = max(t for t, e in run(Logic(), frames) if e["type"] == "phone")
-        self.assertLess(last, 1.0 + 1.0)
 
 
 class MoodTests(unittest.TestCase):
