@@ -281,6 +281,17 @@ function showTiming(upload, transcription, firstPhrase, firstAudio, isVoice) {
   el('metrics').hidden = false;
 }
 
+// Tell the owl's eyes what only the phone knows. Fire and forget: the eyes must never slow a turn.
+function eyes(state, timing = {}) {
+  const token = invite || code.value.trim();
+  if (!token) return;
+  fetch('/eyes', {
+    method: 'POST', keepalive: true,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state, ...timing }),
+  }).catch(() => {});
+}
+
 async function resumeAudio() {
   ctx ??= new AudioContext();
   await ctx.resume();
@@ -314,7 +325,7 @@ async function submit(body, contentType, token, started) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const isSse = response.headers.get('Content-Type')?.startsWith('text/event-stream');
-  let pending = '', carry = '', at = 0;
+  let pending = '', carry = '', at = 0, audioStart;
   let firstAudio, upload, transcription, reply, audioUnavailable;
 
   function receive(event) {
@@ -351,7 +362,11 @@ async function submit(body, contentType, token, started) {
           node.connect(ctx.destination);
           at = Math.max(at, ctx.currentTime + .025);
           node.start(at);
-          if (firstAudio === undefined) firstAudio = (performance.now() - started) / 1000 + at - ctx.currentTime;
+          if (firstAudio === undefined) {
+            firstAudio = (performance.now() - started) / 1000 + at - ctx.currentTime;
+            audioStart = at;
+            eyes('speaking', { delay_s: at - ctx.currentTime, for_s: 20 });
+          }
           at += buffer.duration;
           if (app.dataset.state !== 'speaking') setState('speaking', 'Pi is speaking…');
         } catch {
@@ -363,6 +378,10 @@ async function submit(body, contentType, token, started) {
         reply = event;
         appendMessage('Pi', event.reply);
         audioUnavailable ||= Boolean(event.audio_error);
+        if (audioStart !== undefined) {
+          const now = ctx.currentTime;
+          eyes('speaking', { delay_s: Math.max(0, audioStart - now), for_s: at - Math.max(audioStart, now) + 1.5 });
+        }
         break;
     }
   }
@@ -395,6 +414,7 @@ async function submit(body, contentType, token, started) {
     }
     await new Promise(resolve => setTimeout(resolve, Math.max(0, at - ctx.currentTime) * 1000));
   }
+  eyes('idle');
   if (audioUnavailable) setState('notice', 'Reply ready. Audio is unavailable.');
   else setState('ready', 'Ready');
   return true;
@@ -410,6 +430,7 @@ function releaseMic() {
 async function finishRecording(token) {
   const started = performance.now();
   setState('processing', 'Sending recording…');
+  eyes('thinking');
   try {
     let body;
     try {
@@ -419,6 +440,7 @@ async function finishRecording(token) {
     }
     await submit(body, 'audio/wav', token, started);
   } catch (error) {
+    eyes('idle');
     setState('error', error.message);
   }
 }
@@ -439,6 +461,7 @@ el('composer').addEventListener('submit', async event => {
     const completed = await submit(JSON.stringify({ text }), 'application/json', token, started);
     if (completed) message.value = '';
   } catch (error) {
+    eyes('idle');
     setState('error', error.message);
   } finally {
     updateSend();
@@ -462,6 +485,7 @@ talk.addEventListener('click', async () => {
     recording = await startCapture(ctx, stream);
     timer = setTimeout(() => finishRecording(token), 59000);
     setState('listening', 'Listening…');
+    eyes('listening');
   } catch (error) {
     releaseMic();
     const denied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
@@ -474,6 +498,7 @@ window.addEventListener('pagehide', () => {
   if (app.dataset.state === 'listening') {
     recording.cancel();
     releaseMic();
+    eyes('idle');
     setState('ready', 'Ready');
   }
 });

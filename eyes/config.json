@@ -1,0 +1,20 @@
+{
+  "fps": 20,
+  "supersample": 2,
+  "eyes": {
+    "left": {
+      "bus": 0, "device": 0, "dc": 24, "rst": 25,
+      "spi_hz": 24000000, "rotation": 0, "bgr": false, "invert": false,
+      "offset": [0, 0],
+      "center": [64, 80], "radius": 62,
+      "inner": "left"
+    },
+    "right": {
+      "bus": 1, "device": 0, "dc": 23, "rst": 27,
+      "spi_hz": 24000000, "rotation": 0, "bgr": false, "invert": false,
+      "offset": [0, 0],
+      "center": [64, 80], "radius": 62,
+      "inner": "right"
+    }
+  }
+}

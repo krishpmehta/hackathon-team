@@ -43,3 +43,42 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(prompts[1][2]["content"], "Hello Maya.")
         self.assertEqual(events[-1]["reply"], "Hello Maya.")
         self.assertIn("speaker unavailable", events[-1]["audio_error"])
+
+
+class MoodTests(unittest.TestCase):
+    def test_split_tag(self):
+        self.assertIsNone(robot.split_tag("["))
+        self.assertIsNone(robot.split_tag(" [hap"))
+        self.assertEqual(robot.split_tag("[happy] Hi"), ("happy", "Hi"))
+        self.assertEqual(robot.split_tag("Hello there"), (None, "Hello there"))
+        self.assertEqual(robot.split_tag("[hap", final=True), (None, "[hap"))
+
+    def test_mood_for(self):
+        self.assertEqual(robot.mood_for("My dog died yesterday.", "annoyed"), "sad")
+        self.assertEqual(robot.mood_for("You are a stupid robot", "neutral"), "annoyed")
+        self.assertEqual(robot.mood_for("Thank you so much!", "neutral"), "happy")
+        self.assertEqual(robot.mood_for("What time is it?", "annoyed"), "neutral")   # model alone cannot glare
+        self.assertEqual(robot.mood_for("Why is the sky blue?", "curious"), "curious")
+        self.assertEqual(robot.mood_for("Hi", "furious"), "neutral")
+        self.assertEqual(robot.mood_for("Hi", None), "neutral")
+
+    def test_tag_is_never_spoken(self):
+        spoken, events, history = [], [], []
+
+        def generate(messages):
+            yield from ["[", "cur", "ious", "]", " Ooh", ", light", " bends!", " Fun."]
+
+        with patch.object(robot, "generate", generate):
+            robot.turn("Why is the sky blue?", history, events.append,
+                       lambda phrase, started: spoken.append(phrase))
+        self.assertEqual(events[0], {"event": "mood", "mood": "curious"})
+        self.assertEqual(spoken, ["Ooh, light bends!", "Fun."])
+        self.assertEqual(events[-1]["reply"], "Ooh, light bends! Fun.")
+        self.assertEqual(history[-1]["content"], "[curious] Ooh, light bends! Fun.")
+
+    def test_untagged_reply_still_works(self):
+        events = []
+        with patch.object(robot, "generate", lambda m: iter(["Hi", " there."])):
+            robot.turn("Hello", [], events.append, lambda phrase, started: None)
+        self.assertEqual(events[0], {"event": "mood", "mood": "neutral"})
+        self.assertEqual(events[-1]["reply"], "Hi there.")

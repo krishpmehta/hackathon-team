@@ -1,0 +1,197 @@
+"""Decide where the eyes look and how the lids sit. Pure logic with an injected clock.
+
+Priority: pat -> phone -> voice -> greeting/tracking -> idle. While the owl speaks,
+the reply's mood (from the voice app) shapes the speaking pose. Every situation
+expires on its own, so when a higher one ends the next still-active one shows,
+and a vanished producer lets the eyes settle back to idle.
+"""
+import math
+import random
+
+from render import Pose
+
+# Target poses: design defaults, tune freely.
+POSES = {
+    "idle":      Pose(upper=0.18),
+    "greet":     Pose(upper=-0.06, pupil=0.75),
+    "attentive": Pose(upper=0.08),
+    "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85),
+    "happy":     Pose(upper=0.05, lower=0.85),
+    "listening": Pose(upper=0.0, pupil=1.1),
+    "thinking":  Pose(upper=0.38, gx=0.7, gy=-0.1),
+    "speaking":  Pose(upper=0.1),
+}
+# Speaking poses per reply mood: milder than the pat smile and the phone glare.
+MOOD_POSES = {
+    "happy":   Pose(upper=0.06, lower=0.5),
+    "curious": Pose(upper=-0.04, gy=-0.15, pupil=1.2),
+    "annoyed": Pose(upper=0.3, tilt=0.38, pupil=0.9),
+    "sad":     Pose(upper=0.32, tilt=-0.45, gy=0.35),
+    "neutral": POSES["speaking"],
+}
+MOOD_TTL = 30.0
+MOOD_LINGER_S = 2.5       # the mood stays briefly after the reply ends
+# How quickly each mode's pose is reached (1/s); higher is snappier.
+SPEED = {"happy": 14, "angry": 12, "greet": 16, "idle": 4}
+DEFAULT_SPEED = 9
+
+PAT_S = 1.5
+PHONE_STALE_S = 1.5
+PERSON_STALE_S = 2.0
+GREET_S = 1.0
+REGREET_S = 20.0
+TRACK_GAIN = 0.5          # eyes add a small share of the person offset; the neck does the rest
+VOICE_TTL = {"listening": 62.0, "thinking": 120.0, "speaking": 20.0}
+BLINK_S = 0.18
+SLOW_BLINK_S = 0.6
+
+
+class Behavior:
+    def __init__(self, now=0.0, rng=None):
+        self.rng = rng or random.Random()
+        self.pose = Pose(**vars(POSES["idle"]))
+        self.mode = "idle"
+        self.last = now
+        self.pat_until = -1.0
+        self.phone_until = -1.0
+        self.voice = None            # (state, start, until)
+        self.voice_next = None       # a delayed voice state, e.g. speaking when playback starts
+        self.mood = None             # (name, until) for the current reply
+        self.person_until = -1.0
+        self.person = (0.0, 0.0)
+        self.greet_until = -1.0
+        self.last_greet = -math.inf
+        self.blink_start, self.blink_len = -1.0, BLINK_S
+        self.next_blink = now + self.rng.uniform(2.5, 6.5)
+        self.glance = None           # idle glance: (until, gx)
+        self.next_glance = now + self.rng.uniform(7, 14)
+
+    # Events ---------------------------------------------------------------
+    def handle(self, event, now):
+        kind = event.get("type")
+        if kind == "pat":
+            self.pat_until = now + _secs(event, "for_s", PAT_S)
+        elif kind == "phone":
+            seen = event.get("seen", True)
+            self.phone_until = now + _secs(event, "for_s", PHONE_STALE_S) if seen else -1.0
+        elif kind == "person":
+            if not event.get("present", True):
+                self.person_until = -1.0
+                return
+            if now >= self.person_until and now - self.last_greet >= REGREET_S:
+                self.greet_until = now + GREET_S
+                self.last_greet = now
+            self.person_until = now + _secs(event, "for_s", PERSON_STALE_S)
+            self.person = (_clamp(event.get("x", 0.0)), _clamp(event.get("y", 0.0)))
+        elif kind == "mood":
+            if event.get("mood") in MOOD_POSES:
+                self.mood = (event["mood"], now + _secs(event, "for_s", MOOD_TTL))
+        elif kind == "voice":
+            state = event.get("state")
+            if state in ("listening", "thinking"):
+                self.mood = None                       # a new turn has no mood yet
+            if state == "idle":
+                self.voice = self.voice_next = None
+                if self.mood:
+                    self.mood = (self.mood[0], min(self.mood[1], now + MOOD_LINGER_S))
+            elif state in VOICE_TTL:
+                start = now + _secs(event, "delay_s", 0.0)
+                until = start + _secs(event, "for_s", VOICE_TTL[state])
+                if start > now:
+                    self.voice_next = (state, start, until)
+                else:
+                    self.voice, self.voice_next = (state, now, until), None
+
+    # Selection ------------------------------------------------------------
+    def situation(self, now):
+        """Name of the highest-priority active situation and its target pose."""
+        if self.voice_next and now >= self.voice_next[1]:
+            self.voice, self.voice_next = self.voice_next, None
+        if self.voice and now >= self.voice[2]:
+            self.voice = None
+        if self.mood and now >= self.mood[1]:
+            self.mood = None
+        if now < self.pat_until:
+            return "happy", POSES["happy"]
+        if now < self.phone_until:
+            return "angry", POSES["angry"]                 # direct stare: gaze centred
+        if self.voice:
+            if self.voice[0] == "speaking" and self.mood:
+                return "speaking " + self.mood[0], MOOD_POSES[self.mood[0]]
+            return self.voice[0], POSES[self.voice[0]]
+        if self.mood:
+            return "after " + self.mood[0], MOOD_POSES[self.mood[0]]
+        if now < self.person_until:
+            gx, gy = self.person
+            base = POSES["greet" if now < self.greet_until else "attentive"]
+            return ("greet" if now < self.greet_until else "tracking",
+                    _with(base, gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy))
+        return "idle", self._idle(now)
+
+    def _idle(self, now):
+        """Calm on purpose: blinks and a rare, slow, small glance. Squints belong to thinking."""
+        if self.glance and now >= self.glance[0]:
+            self.glance = None
+            self.next_glance = now + self.rng.uniform(7, 14)
+        if self.glance is None and now >= self.next_glance:
+            self.glance = (now + self.rng.uniform(1.2, 2.2), self.rng.choice((-1, 1)) * self.rng.uniform(0.3, 0.5))
+        if self.glance:
+            return _with(POSES["idle"], gx=self.glance[1])
+        return POSES["idle"]
+
+    # Animation ------------------------------------------------------------
+    def update(self, now):
+        dt = max(0.0, min(0.25, now - self.last))
+        self.last = now
+        mode, target = self.situation(now)
+        if mode != self.mode:
+            if self.mode == "happy":
+                self._blink(now, SLOW_BLINK_S)               # reopen from the pat with a slow blink
+            if mode != "idle":
+                self.glance = None
+                self.next_glance = now + self.rng.uniform(7, 14)
+            self.mode = mode
+        alpha = 1 - math.exp(-dt * SPEED.get(mode, DEFAULT_SPEED))
+        self.pose = self.pose.eased(target, alpha)
+
+        if now >= self.next_blink:
+            if mode not in ("happy", "angry", "greet"):    # hold the stare and the smile
+                self._blink(now, BLINK_S)
+                if self.rng.random() < 0.1:
+                    self.next_blink = now + BLINK_S + 0.12
+                    return self._blinked(now)
+            self.next_blink = now + self.rng.uniform(2.5, 6.5)
+        return self._blinked(now)
+
+    def _blink(self, now, length):
+        self.blink_start, self.blink_len = now, length
+
+    def _blinked(self, now):
+        t = (now - self.blink_start) / self.blink_len
+        if not 0 <= t < 1:
+            return self.pose
+        closed = 1 - abs(2 * t - 1)                         # close then reopen
+        return _with(self.pose, upper=self.pose.upper + (1.0 - self.pose.upper) * closed)
+
+
+def _secs(event, key, default, longest=300.0):
+    """A duration from an event, bounded so a bad value cannot pin a state."""
+    try:
+        value = float(event.get(key, default))
+    except (TypeError, ValueError):
+        return default
+    return min(longest, max(0.0, value)) if math.isfinite(value) else default
+
+
+def _clamp(value, lo=-1.0, hi=1.0):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(lo, min(hi, value)) if math.isfinite(value) else 0.0
+
+
+def _with(pose, **changes):
+    values = dict(vars(pose))
+    values.update(changes)
+    return Pose(**values)

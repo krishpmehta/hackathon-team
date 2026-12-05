@@ -3,8 +3,11 @@ import base64
 from collections import OrderedDict
 import hmac
 import json
+import math
+import os
 import re
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +26,36 @@ MAX_WAV = 2_000_000
 TOKEN = secrets.token_urlsafe(24)
 conversations = OrderedDict()
 busy = threading.Lock()
+EYE_STATES = {"listening", "thinking", "speaking", "idle"}
+
+
+def eye_socket():
+    """Same path as eyes/client.py, kept here so the voice app has no import on it."""
+    if os.environ.get("OWL_EYES_SOCK"):
+        return os.environ["OWL_EYES_SOCK"]
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and os.path.isdir(runtime):
+        return os.path.join(runtime, "owl-eyes.sock")
+    return f"/tmp/owl-eyes-{os.getuid()}.sock"
+
+
+def notify_eyes(state, **timing):
+    """Tell the owl eye daemon the conversation state."""
+    event = {"type": "voice", "state": state}
+    for key, value in timing.items():
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            event[key] = min(120.0, max(0.0, float(value)))
+    send_eyes(event)
+
+
+def send_eyes(event):
+    """Best effort: never blocks or raises, and does nothing if the eyes are not running."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
+            sock.sendto(json.dumps(event).encode(), eye_socket())
+    except OSError:
+        pass
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -52,13 +85,37 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def eye_event(self):
+        """Browser-side moments only the phone knows: recording start, audible playback, end."""
+        length = self.headers.get("Content-Length", "")
+        if not length.isascii() or not length.isdigit() or not 0 < int(length) <= 256:
+            self.send_error(413)
+            return
+        self.connection.settimeout(5)
+        try:
+            item = json.loads(self.rfile.read(int(length)))
+            state = item["state"]
+        except (ValueError, KeyError, TypeError):
+            self.send_error(400)
+            return
+        if not isinstance(state, str) or state not in EYE_STATES:
+            self.send_error(400)
+            return
+        notify_eyes(state, **{k: item[k] for k in ("delay_s", "for_s") if k in item})
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_POST(self):
-        if self.path != "/turn":
+        if self.path not in ("/turn", "/eyes"):
             self.send_error(404)
             return
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
                                    ("Bearer " + TOKEN).encode()):
             self.send_error(403, "Pairing code rejected")
+            return
+        if self.path == "/eyes":
+            self.eye_event()
             return
         session_id = self.headers.get("X-Voice-Session")
         if session_id is not None and not re.fullmatch(r"[a-f0-9]{32}", session_id):
@@ -97,6 +154,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
             def emit(event):
+                if event.get("event") == "mood":       # for the eyes only; the page has no use for it
+                    send_eyes({"type": "mood", "mood": event["mood"]})
+                    return
                 payload = json.dumps(event).encode()
                 self.wfile.write(b"data: " + payload + b"\n\n" if sse else payload + b"\n")
                 self.wfile.flush()
@@ -110,6 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not sent:
                     raise RuntimeError("Voice service returned empty audio")
 
+            notify_eyes("thinking")
             try:
                 emit(dict(event="received"))
                 start = time.monotonic()
@@ -126,10 +187,13 @@ class Handler(BaseHTTPRequestHandler):
                             conversations.popitem(last=False)
                     robot.turn(text, history, emit, speaker)
                 else:
+                    notify_eyes("idle")
                     emit(dict(event="error", message="No speech detected. Try again."))
             except (BrokenPipeError, ConnectionResetError):
+                notify_eyes("idle")
                 return
             except Exception as exc:
+                notify_eyes("idle")
                 emit(dict(event="error", message=str(exc)))
         finally:
             busy.release()

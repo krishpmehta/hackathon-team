@@ -1,0 +1,112 @@
+"""Draw one owl eye for a pose. Pure Pillow, no hardware."""
+from dataclasses import dataclass, fields
+import math
+
+from PIL import Image, ImageDraw
+
+import st7735
+
+# Design defaults: tune freely.
+BACKGROUND = (0, 0, 0)          # outside the opening
+SCLERA = (28, 16, 6)            # inside the opening, behind the iris
+IRIS_OUTER = (150, 70, 0)
+IRIS_INNER = (255, 176, 20)
+PUPIL = (8, 4, 2)
+LID = (70, 50, 36)
+LID_EDGE = (20, 12, 6)
+HIGHLIGHT = (255, 250, 235)
+
+IRIS = 0.86       # iris radius / opening radius
+GAZE = 0.16       # max iris travel / opening radius
+PUPIL_R = 0.44    # pupil radius / iris radius at pupil=1
+
+
+@dataclass
+class Pose:
+    gx: float = 0.0       # gaze, -1 (display left) .. 1 (display right)
+    gy: float = 0.0       # gaze, -1 (up) .. 1 (down)
+    upper: float = 0.18   # upper lid, 0 open .. 1 closed (may go slightly negative to widen)
+    lower: float = 0.0    # lower lid, 0 down .. 1 raised (happy crescent)
+    tilt: float = 0.0     # 0 .. 1, inner corner of the upper lid drops toward the beak
+    pupil: float = 1.0    # pupil scale
+
+    def eased(self, target, alpha):
+        return Pose(*(a + (b - a) * alpha for a, b in zip(self.astuple(), target.astuple())))
+
+    def astuple(self):
+        return tuple(getattr(self, f.name) for f in fields(self))
+
+
+class EyeRenderer:
+    def __init__(self, cfg, supersample=2):
+        self.cfg = cfg
+        self.ss = s = max(1, int(supersample))
+        self.size = st7735.size(cfg)
+        self.big = (self.size[0] * s, self.size[1] * s)
+        cx, cy = cfg["center"]
+        self.cx, self.cy, self.r = cx * s, cy * s, cfg["radius"] * s
+        self.inner = 1 if cfg.get("inner") == "right" else -1
+        self.mask = Image.new("L", self.big, 0)
+        ImageDraw.Draw(self.mask).ellipse(self._box(self.cx, self.cy, self.r), fill=255)
+        self.outside = Image.new("RGB", self.big, BACKGROUND)
+        self.iris = self._iris_sprite(round(self.r * IRIS))
+
+    @staticmethod
+    def _box(x, y, r):
+        return (x - r, y - r, x + r, y + r)
+
+    @staticmethod
+    def _iris_sprite(r):
+        """Radial amber gradient with a dark limbal ring, drawn once."""
+        img = Image.new("RGBA", (2 * r + 1, 2 * r + 1), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        steps = 24
+        for i in range(steps):
+            t = i / (steps - 1)
+            rr = round(r * (1 - t * 0.85))
+            colour = tuple(round(o + (n - o) * t ** 0.7) for o, n in zip(IRIS_OUTER, IRIS_INNER))
+            d.ellipse((r - rr, r - rr, r + rr, r + rr), fill=colour + (255,))
+        d.ellipse((0, 0, 2 * r, 2 * r), outline=(60, 25, 0, 255), width=max(2, r // 14))
+        return img
+
+    def _upper_edge(self, pose, x):
+        u = (x - self.cx) / self.r
+        y = self.cy - 1.12 * self.r + pose.upper * 2.24 * self.r
+        y += 0.18 * self.r * min(1, max(0, pose.upper)) * (1 - u * u)     # lid sags in the middle
+        y += pose.tilt * 0.62 * self.r * u * self.inner                    # inner corner down
+        y -= pose.tilt * 0.12 * self.r                                    # keep the outer corner up
+        return y
+
+    def _lower_edge(self, pose, x):
+        u = (x - self.cx) / self.r
+        y = self.cy + 1.12 * self.r - pose.lower * 1.25 * self.r
+        y -= pose.lower * 0.55 * self.r * (1 - u * u)                     # arch upward: happy crescent
+        return y
+
+    def render(self, pose):
+        img = Image.new("RGB", self.big, SCLERA)
+        d = ImageDraw.Draw(img)
+        r = self.r
+        ix = round(self.cx + max(-1, min(1, pose.gx)) * GAZE * r)
+        iy = round(self.cy + max(-1, min(1, pose.gy)) * GAZE * r)
+        ir = self.iris.width // 2
+        img.paste(self.iris, (ix - ir, iy - ir), self.iris)
+        pr = ir * PUPIL_R * max(0.3, pose.pupil)
+        d.ellipse(self._box(ix, iy, pr), fill=PUPIL)
+        hr = ir * 0.13
+        d.ellipse(self._box(ix - ir * 0.32, iy - ir * 0.34, hr), fill=HIGHLIGHT)
+
+        xs = [self.cx - 1.1 * r + 2.2 * r * i / 24 for i in range(25)]
+        width = max(2, self.ss * 2)
+        top = [(x, min(self._upper_edge(pose, x), self._lower_edge(pose, x))) for x in xs]
+        bottom = [(x, self._lower_edge(pose, x)) for x in xs]
+        d.polygon([(xs[0], -1)] + top + [(xs[-1], -1)], fill=LID)
+        d.polygon([(xs[0], self.big[1] + 1)] + bottom + [(xs[-1], self.big[1] + 1)], fill=LID)
+        d.line(top, fill=LID_EDGE, width=width)
+        if pose.lower > 0.02:
+            d.line(bottom, fill=LID_EDGE, width=width)
+
+        img = Image.composite(img, self.outside, self.mask)
+        if self.ss > 1:
+            img = img.reduce(self.ss)
+        return img

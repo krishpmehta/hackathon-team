@@ -1,0 +1,14 @@
+# One-minute demo: approach, track, phone, pat, conversation, leave.
+# The tracker reports at 5 Hz; "sweep" moves the person across the view.
+{"t": 4.0, "every": 0.2, "until": 10.0, "type": "person", "present": true, "sweep": [-0.7, 0.0], "y": 0.0}
+{"t": 10.2, "every": 0.2, "until": 16.0, "type": "person", "present": true, "sweep": [0.0, 0.7], "y": -0.2}
+{"t": 16.2, "every": 0.2, "until": 50.0, "type": "person", "present": true, "x": 0.1, "y": 0.0}
+{"t": 19.0, "every": 0.3, "until": 24.0, "type": "phone", "seen": true}
+{"t": 22.0, "type": "pat"}
+{"t": 28.0, "type": "pat"}
+{"t": 32.0, "type": "voice", "state": "listening"}
+{"t": 36.0, "type": "voice", "state": "thinking"}
+{"t": 41.0, "type": "voice", "state": "speaking", "delay_s": 0.3, "for_s": 8}
+{"t": 45.0, "type": "voice", "state": "speaking", "for_s": 3}
+{"t": 48.0, "type": "voice", "state": "idle"}
+{"t": 50.2, "type": "person", "present": false}

@@ -15,8 +15,43 @@ import urllib.parse
 import urllib.request
 import wave
 
-SYSTEM = "You are a friendly robot. Speak naturally in one or two short sentences."
+SYSTEM = ("You are a friendly robot. Speak naturally in one or two short sentences. "
+          "Start your reply with a tag for how the message makes you feel: "
+          "[happy], [curious], [annoyed], [sad] or [neutral]. "
+          "Example: [curious] Ooh, what a fun question! I think it is about light.")
 CLOCK = time.monotonic
+MOODS = ("happy", "curious", "annoyed", "sad", "neutral")
+# llama.cpp grammar: the reply must open with exactly one mood tag, and no tag can be spoken later.
+GRAMMAR = 'root ::= "[" (' + " | ".join(f'"{m}"' for m in MOODS) + ') "] " [^\\[\\]]+'
+TAG = re.compile(r"\s*\[\s*([a-zA-Z]+)\s*\]\s*")
+# Clear cues in what the person said outrank the small model's guess.
+CUES = {
+    "sad": re.compile(r"\b(died|dead|death|passed away|funeral|lost my|miss (him|her|them|my)|sad|crying|cried|"
+                      r"lonely|depressed|heartbroken|sick|hurt|break ?up|broke up|fired)\b", re.I),
+    "annoyed": re.compile(r"\b(stupid|dumb|idiot|useless|hate you|shut up|ugly|suck|sucks|"
+                          r"go away|annoying|boring)\b", re.I),
+    "happy": re.compile(r"\b(thanks?|thank you|love (you|it)|cute|awesome|amazing|great job|well done|"
+                        r"beautiful|hooray|yay|birthday|congrat\w*|good (bot|robot|owl))\b", re.I),
+}
+
+
+def mood_for(question, tagged):
+    """Final mood: cues in the question win; the model alone cannot make the owl annoyed."""
+    for mood, cue in CUES.items():
+        if cue.search(question):
+            return mood
+    return "neutral" if tagged in (None, "annoyed") or tagged not in MOODS else tagged
+
+
+def split_tag(text, final=False):
+    """(tag, rest) once the opening is known (tag is None if there is none); None while undecided."""
+    stripped = text.lstrip()
+    match = TAG.match(stripped)
+    if match:
+        return match.group(1).lower(), stripped[match.end():]
+    if not final and (not stripped or (stripped[0] == "[" and "]" not in stripped and len(stripped) < 24)):
+        return None
+    return None, text
 
 
 def has_audio(data):
@@ -54,7 +89,7 @@ def generate(messages):
 
 
 def stream_completion(messages):
-    body = json.dumps(dict(messages=messages, stream=True, max_tokens=96)).encode()
+    body = json.dumps(dict(messages=messages, stream=True, max_tokens=96, grammar=GRAMMAR)).encode()
     req = urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
                                  data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as response:
@@ -120,6 +155,9 @@ def turn(text, history, emit, speaker=None):
     user = {"role": "user", "content": text}
     pending = ""
     reply = ""
+    raw = ""            # as generated, mood tag included; kept in history so the model keeps the habit
+    head = ""           # opening text, held back until the mood tag is known
+    mood_known = False
     first_phrase = None
 
     def enqueue(phrase):
@@ -130,11 +168,25 @@ def turn(text, history, emit, speaker=None):
 
     try:
         for token in generate([{"role": "system", "content": SYSTEM}, *history, user]):
+            raw += token
+            if not mood_known:
+                head += token
+                split = split_tag(head)
+                if split is None:
+                    continue
+                tag, token = split
+                mood_known = True
+                emit({"event": "mood", "mood": mood_for(text, tag)})
             pending += token
             reply += token
             if re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" ")):
                 enqueue(pending)
                 pending = ""
+        if not mood_known:
+            tag, rest = split_tag(head, final=True)
+            emit({"event": "mood", "mood": mood_for(text, tag)})
+            pending += rest
+            reply += rest
         if pending.strip():
             enqueue(pending)
     finally:
@@ -142,7 +194,7 @@ def turn(text, history, emit, speaker=None):
         worker.join()
     if not reply.strip():
         raise ValueError("The model returned an empty reply")
-    history.extend([user, {"role": "assistant", "content": reply.strip()}])
+    history.extend([user, {"role": "assistant", "content": raw.strip()}])
     del history[:-12]
     emit(dict(event="done", reply=reply.strip(), audio_error=" ".join(errors),
               first_phrase_s=first_phrase))

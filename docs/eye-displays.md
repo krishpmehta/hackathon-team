@@ -34,6 +34,8 @@ The project wiring assigns **DC to GPIO24** and **RES to GPIO25**. The vendor’
 
 On both displays, use the TFT **CS pin next to RES**. Leave the four separate SD-card pins (**CS**, **MOSI**, **SCLK**, and **MISO**) unconnected.
 
+The animation software, calibration and event protocol are in [eyes/README.md](../eyes/README.md).
+
 ## Demo in under a minute
 
 | Moment | What the robot does |
