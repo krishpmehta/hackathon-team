@@ -11,4 +11,6 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Connect the OAK-D-LITE-AF to the Pi and run depthai in a 64-bit container (see vision/README.md) · Tamanna · feat/vision
 - [x] Mood system (angry, excited, focused): head daemon, servo driver, eye drive event, manual control · moods · feat/moods
 - [ ] Calibrate neck servos (port, ids, centres, signs) on the assembled robot · moods · feat/moods
-- [ ] Person/phone tracking and touch producers that send eye events (see eyes/README.md) · Tamanna · feat/vision
+- [ ] Camera: person and phone detection with depth, live view, recordings of the test cases (vision/README.md) · camera dev · feat/vision-camera
+- [ ] Camera logic: target person, phone rule, events and moods from frames (logic.py, track.py) · logic dev · feat/vision-logic
+- [ ] Touch producer that sends pat events (see eyes/README.md) · unassigned

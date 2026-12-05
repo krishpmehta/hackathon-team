@@ -2,6 +2,9 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Camera detection uses YOLOv8n (COCO, 640×352) on the OAK-D's chip with stereo depth, keeping only person and phone · COCO has both classes, the wide input suits small phones, and the Pi's CPU stays free for voice; 12.7 results/s on USB 2.
+- [2026-12-05] · Camera work is split into camera (`camera.py`, frames) and logic (`logic.py`, events), joined by a JSONL frame format in vision/README.md · two developers work in parallel without touching the same files; the logic is tested on recordings without a camera.
+- [2026-12-05] · A phone counts only when held by a person (`--phone-rule hand`), unless test recordings show it misses too often, then any phone in view · a phone lying on a table should not make the owl angry.
 - [2026-12-05] · Moods live in one head daemon (`head/headd.py`) that alone owns the servo bus and drives the eyes with `drive` events · one state machine and one writer means no conflicting moves, and the eyes stay in step with the head; the eyes fall back to their own rules within 0.5 s if it stops.
 - [2026-12-05] · Focused mode consumes the documented `person` event, with `head/track_face.py` as a stand-in producer · the vision tracker task is still open; any producer of that event drops in.
 - [2026-12-05] · Camera code runs in a 64-bit Docker container (`vision/run.sh`) with seccomp unconfined, not on the Pi's own Python · the Pi's userland is 32-bit and depthai ships no armhf wheels; the container leaves the voice and eyes setup untouched, while a fresh 64-bit OS would mean redoing both. (Tamanna)

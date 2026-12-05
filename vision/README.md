@@ -54,6 +54,55 @@ cameras: ['CAM_A', 'CAM_B', 'CAM_C']
 received 148 colour frames in 5 s (29.6 fps)
 ```
 
+## Detecting people and phones
+
+[camera.py](camera.py) runs YOLOv8n (COCO) on the camera's own chip and keeps two classes: `person` and `phone` (COCO "cell phone"). Each detection gets a distance from the stereo cameras. Measured on lucy: 12.7 results per second with depth on, USB 2.
+
+```sh
+scp vision/camera.py bird@100.101.144.87:oak/
+ssh bird@100.101.144.87
+bash ~/oak/run.sh pip install -q --target /work/pylib blobconverter   # once
+cd ~/oak && bash run.sh python3 camera.py                              # live view + printout
+bash run.sh python3 camera.py --record runs/phone_in_hand.jsonl        # also save frames
+```
+
+Open **http://100.101.144.87:8080** on the Mac (Tailscale) for the live view: green boxes are people, red are phones, each with confidence and distance. Solid boxes are at least 50 % confident; dashed ones are weaker, shown so thresholds can be judged by eye. Options: `--no-depth`, `--model tiny` (YOLOv4-tiny, for comparison), `--confidence`, `--fps`, `--port 0` (no view). Only one program can use the camera at a time, so stop `head/track_face.py` first.
+
+### Frame format (camera → logic)
+
+`camera.frames()` yields one frame per model result, and `--record` writes the same frames as JSON lines. This is the contract between the camera (`camera.py`) and the logic (`logic.py`, `track.py`):
+
+```json
+{"t": 12.34, "objects": [
+  {"label": "person", "conf": 0.87, "box": [0.31, 0.10, 0.62, 0.98], "dist_m": 1.42},
+  {"label": "phone",  "conf": 0.55, "box": [0.45, 0.30, 0.52, 0.41], "dist_m": 0.90}]}
+```
+
+- `t`: seconds on a monotonic clock. `box`: `[xmin, ymin, xmax, ymax]`, normalised 0–1 in the image. `dist_m`: metres, or `null` without depth or a valid reading.
+- Only `person` and `phone` appear, largest box first. Confidence starts at 0.3; the logic applies the real per-class thresholds.
+- Frames with nothing in view are still sent, with `"objects": []`.
+
+```python
+from camera import frames
+for frame in frames(view_port=8080):     # view_port=None for no live view
+    ...
+```
+
+### Test cases
+
+Record each one with `--record runs/<case>.jsonl` and commit the files in `vision/runs/` for the logic.
+
+| # | Scenario | Pass if | Result |
+|---|---|---|---|
+| 1 | Nobody in view | no detections for 30 s | |
+| 2 | One person at 1, 2, 3 m (tape measure) | person; distance within about 20 % | |
+| 3 | Person sideways or turned away | still a person | |
+| 4 | Phone held near the face | phone in most frames | |
+| 5 | Phone held low, at chest height | phone detected | |
+| 6 | Phone on a table, nobody holding it | phone detected (the logic decides if it counts) | |
+| 7 | Two people | both boxes | |
+| 8 | Dim or backlit room | note the drop | |
+
 ## Next
 
-A detection script that finds a person and a phone, sends `person` (with normalised `x`, `y`) and `phone` events to the eyes, and gives the neck the same person position. See the event list in [eyes/README.md](../eyes/README.md#events).
+`logic.py` and `track.py` (branch `feat/vision-logic`) turn frames into `person`, `phone` and `robot_mood` events for the eyes and head. See the event lists in [eyes/README.md](../eyes/README.md#events) and [head/README.md](../head/README.md).
