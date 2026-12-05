@@ -14,7 +14,7 @@
 
 ## Displays, audio, and USB
 
-- 2 × 1.6-inch screens
+- 2 × Joy-IT RB-TFT1.8 1.8-inch TFT displays ([eye-display wiring](eye-displays.md))
 - Hama E 80 PC speakers
 - i-tec powered USB 3.0 hub, 7 ports
 
