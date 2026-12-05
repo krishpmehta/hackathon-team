@@ -22,3 +22,5 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Wing and neck mood gestures driven by robot/mood and robot/target (see servos/README.md) · Ishan · feat/servos
 
 - [x] Refresh Markdown guides and GitHub README · docs · main
+
+- [x] Squint from both lids in focused and person-tracking modes · eyes · main

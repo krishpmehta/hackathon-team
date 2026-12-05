@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Share a two-lid squint between focused drive events and person tracking · keep an attentive expression while the owl follows someone.
+
 - [2026-12-05] · Keep one local main branch and one working copy, with GitHub feature branches preserved · user-requested repository cleanup.
 - [2026-12-05] · Document current socket components alongside the proposed MQTT integration and missing camera adapter · make checkout setup and remaining work explicit.
 

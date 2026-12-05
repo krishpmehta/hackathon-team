@@ -8,7 +8,7 @@ Lucy has three moods, shown through the neck and the eyes together. One daemon, 
 |---|---|---|
 | **Angry** | Lowered into a glare (−6°). Short frustrated shakes (±7° at 2.6 Hz, 0.9 s bursts), with the head dipping during each burst. Pauses 0.6–1.4 s between bursts. Holds until the mood changes. | Narrowed, inner corners angled down toward the beak. No blinking. The gaze slightly counters the shake, so the glare stays on you. |
 | **Excited** | Turns side to side (±14°), bobs quickly (±5° at 2.2 Hz) and adds a quick wiggle every 4–7 s. | Wide and happily curved. The gaze leads each turn. A happy blink every 1.8–3.5 s. |
-| **Focused** | Follows the person: turns toward them horizontally and nods only for larger vertical offsets. Small offsets are ignored, so it doesn't jitter. If the person leaves the view, it holds the last spot for 2.5 s, then drifts back to neutral. | Slightly narrowed. The gaze points at the person, ahead of the head. |
+| **Focused** | Follows the person: turns toward them horizontally and nods only for larger vertical offsets. Small offsets are ignored, so it doesn't jitter. If the person leaves the view, it holds the last spot for 2.5 s, then drifts back to neutral. | Upper lids lower and lower lids rise into an attentive squint. The gaze points at the person, ahead of the head. |
 | Neutral | Rests at centre. | The eyes' own rules (idle, voice, pat, phone) take over again. |
 
 Every mood fades its motion in over 0.5 s. The motion layer keeps position and velocity continuous, so switching moods at any moment never jerks. If `headd.py` stops, the eyes return to their own rules within 0.5 s.

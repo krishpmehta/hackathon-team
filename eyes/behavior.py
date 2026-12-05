@@ -16,7 +16,7 @@ from render import Pose
 POSES = {
     "idle":      Pose(upper=0.18),
     "greet":     Pose(upper=-0.06, pupil=0.75),
-    "attentive": Pose(upper=0.08),
+    "attentive": Pose(upper=0.34, pupil=0.85, squint=0.55),  # tracking: both lids narrow
     "angry":     Pose(upper=0.34, tilt=0.62, pupil=0.85, squint=0.65),   # phone: squint from above and below
     "happy":     Pose(upper=0.05, lower=0.85),
     "listening": Pose(upper=0.0, pupil=1.1),
@@ -35,7 +35,7 @@ MOOD_POSES = {
 DRIVE_POSES = {
     "angry":   Pose(upper=0.4, tilt=0.75, pupil=0.8, squint=0.65),   # squinting, inner corners down
     "excited": Pose(upper=-0.1, lower=0.55, pupil=1.2, sparkle=1.0),   # wide, happily curved, sparkling
-    "focused": Pose(upper=0.3, pupil=0.85),                 # slightly narrowed
+    "focused": POSES["attentive"],                        # same two-lid tracking squint
 }
 DRIVE_STALE_S = 0.5
 EXCITED_PULSE = (0.15, 1.6)   # excited pupils grow and shrink by this share, this many times a second
