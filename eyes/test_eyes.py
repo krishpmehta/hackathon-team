@@ -102,6 +102,43 @@ class BehaviorTests(unittest.TestCase):
             previous = b.glance
         self.assertTrue(6 <= glances <= 14, glances)
 
+    def test_drive_overrides_and_expires(self):
+        """The head daemon's moods win over everything else and lapse if it stops sending."""
+        b = brain()
+        b.handle({"type": "pat"}, 0)
+        b.handle({"type": "drive", "mood": "focused", "gx": 0.4, "gy": -2}, 0)
+        mode, target = b.situation(0.1)
+        self.assertEqual(mode, "drive focused")
+        self.assertEqual((target.gx, target.gy), (0.4, -1.0))
+        self.assertEqual(b.situation(0.6)[0], "happy")              # stale drive: back to the pat
+        b.handle({"type": "drive", "mood": "angry"}, 2)
+        b.handle({"type": "drive", "mood": "none"}, 2.1)            # handed back at once
+        self.assertEqual(b.situation(2.2)[0], "idle")
+
+    def test_drive_moods_look_distinct(self):
+        b = brain()
+        poses = {}
+        for i, mood in enumerate(("angry", "excited", "focused")):
+            b.handle({"type": "drive", "mood": mood}, i)
+            poses[mood] = b.situation(i + 0.1)[1]
+        self.assertGreater(poses["angry"].tilt, 0.5)                # inward-angled
+        self.assertGreater(poses["excited"].lower, 0.3)             # happy curve
+        self.assertLess(poses["excited"].upper, 0)                  # wide
+        self.assertGreater(poses["focused"].upper, poses["excited"].upper)
+        self.assertLess(poses["focused"].upper, poses["angry"].upper)
+
+    def test_drive_blink_and_no_auto_blink_when_angry(self):
+        b = brain()
+        t = 0.0
+        while t < 20:                                               # angry glare: never blinks
+            b.handle({"type": "drive", "mood": "angry"}, t)
+            pose = b.update(t)
+            self.assertLess(pose.upper, 0.6)
+            t += 0.05
+        b.handle({"type": "drive", "mood": "excited", "blink": True}, t)
+        b.update(t)
+        self.assertGreater(b.update(t + 0.15).upper, 0.6)          # the happy blink closes the eyes
+
     def test_bad_values_are_bounded(self):
         b = brain()
         b.handle({"type": "voice", "state": "speaking", "for_s": "inf"}, 0)
@@ -153,6 +190,19 @@ class RenderTests(unittest.TestCase):
                 y += 1
             return y
         self.assertGreater(lid_depth(cx + 30), lid_depth(cx - 30) + 15)
+
+    def test_outer_lashes_follow_the_blink(self):
+        for eye in (self.left, self.right):
+            heights = []
+            for upper in (0.18, 0.6):
+                img = eye.render(Pose(upper=upper))
+                lashes = [(x, y) for y in range(img.height) for x in range(img.width)
+                          if img.getpixel((x, y)) == (31, 17, 10)]
+                self.assertGreater(len(lashes), 15)
+                cx = eye.cfg["center"][0]
+                self.assertTrue(all((x - cx) * eye.inner < 0 for x, _ in lashes))
+                heights.append(sum(y for _, y in lashes) / len(lashes))
+            self.assertGreater(heights[1] - heights[0], 15)
 
     def test_closed_shows_no_iris(self):
         img = self.left.render(Pose(upper=1.0))
