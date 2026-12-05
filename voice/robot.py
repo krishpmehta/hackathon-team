@@ -1,0 +1,173 @@
+"""One Pi-side conversation per SSH session. stdin/stdout carry JSON lines."""
+import array
+import base64
+import io
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+
+SYSTEM = "You are a friendly robot. Speak naturally in one or two short sentences."
+CLOCK = time.monotonic
+
+
+def has_audio(data):
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16000, 1, 2):
+            raise ValueError("Expected 16 kHz mono 16-bit PCM WAV")
+        samples = array.array("h", wav.readframes(wav.getnframes()))
+    return any(abs(value) >= 100 for value in samples)
+
+
+def transcribe(data):
+    if not has_audio(data):
+        return ""
+    result = subprocess.run(
+        ["curl", "--silent", "--show-error", "--fail", "--max-time", "90",
+         "-F", "file=@-;filename=turn.wav;type=audio/wav",
+         "http://127.0.0.1:8081/inference"],
+        input=data, capture_output=True,
+    )
+    if result.returncode:
+        raise RuntimeError("Whisper request failed: " + result.stderr.decode().strip())
+    return json.loads(result.stdout)["text"].strip()
+
+
+def generate(messages):
+    while True:
+        try:
+            yield from stream_completion(messages)
+            return
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace").lower()
+            if exc.code not in (400, 413) or "context" not in detail or len(messages) < 4:
+                raise RuntimeError(f"Local model request failed ({exc.code}): {detail[:300]}") from exc
+            messages = [messages[0], *messages[3:]]
+
+
+def stream_completion(messages):
+    body = json.dumps(dict(messages=messages, stream=True, max_tokens=96)).encode()
+    req = urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
+                                 data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as response:
+        for line in response:
+            if line.startswith(b"data:"):
+                payload = line[5:].strip()
+                if payload == b"[DONE]":
+                    return
+                choice = json.loads(payload)["choices"][0]
+                yield choice["delta"].get("content") or ""
+
+
+def stream_phrase(text):
+    voice = urllib.parse.quote(os.environ["ELEVENLABS_VOICE_ID"], safe="")
+    req = urllib.request.Request(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/stream?output_format=pcm_24000",
+        data=json.dumps(dict(text=text, model_id="eleven_flash_v2_5")).encode(),
+        headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"], "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as audio:
+        while chunk := audio.read1(8192):
+            yield chunk
+
+
+def play_phrase(text, started):
+    with subprocess.Popen(["aplay", "-q", "-D", os.getenv("VOICE_DEVICE", "default"),
+                           "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "24000"],
+                          stdin=subprocess.PIPE) as player:
+        first = True
+        try:
+            for chunk in stream_phrase(text):
+                player.stdin.write(chunk)
+                player.stdin.flush()
+                if first:
+                    started()
+                    first = False
+        finally:
+            player.stdin.close()
+        if player.wait() or first:
+            raise RuntimeError("No audio played. Check the ALSA output device.")
+
+
+def turn(text, history, emit, speaker=None):
+    start = CLOCK()
+    jobs = queue.Queue()
+    errors = []
+    heard = threading.Event()
+
+    def started():
+        if not heard.is_set():
+            heard.set()
+            emit({"event": "playback", "generation_to_audio_s": CLOCK() - start})
+
+    def speak():
+        try:
+            while (phrase := jobs.get()) is not None:
+                (speaker or play_phrase)(phrase, started)
+        except Exception as exc:
+            errors.append(str(exc))
+
+    worker = threading.Thread(target=speak)
+    worker.start()
+    user = {"role": "user", "content": text}
+    pending = ""
+    reply = ""
+    first_phrase = None
+
+    def enqueue(phrase):
+        nonlocal first_phrase
+        if first_phrase is None:
+            first_phrase = CLOCK() - start
+        jobs.put(phrase.strip())
+
+    try:
+        for token in generate([{"role": "system", "content": SYSTEM}, *history, user]):
+            pending += token
+            reply += token
+            if re.search(r"[.!?](?:\s|$)", pending) or (len(pending) >= 90 and token.startswith(" ")):
+                enqueue(pending)
+                pending = ""
+        if pending.strip():
+            enqueue(pending)
+    finally:
+        jobs.put(None)
+        worker.join()
+    if not reply.strip():
+        raise ValueError("The model returned an empty reply")
+    history.extend([user, {"role": "assistant", "content": reply.strip()}])
+    del history[:-12]
+    emit(dict(event="done", reply=reply.strip(), audio_error=" ".join(errors),
+              first_phrase_s=first_phrase))
+
+
+def session(lines, emit):
+    history = []
+    emit({"event": "ready"})
+    for line in lines:
+        try:
+            item = json.loads(line)
+            emit({"event": "received"})
+            if "wav" in item:
+                start = CLOCK()
+                text = transcribe(base64.b64decode(item["wav"], validate=True))
+                emit(dict(event="transcript", text=text, transcription_s=CLOCK() - start))
+            else:
+                text = item["text"].strip()
+            if not text:
+                emit(dict(event="error", message="No speech detected. Try again."))
+                continue
+            turn(text, history, emit)
+        except Exception as exc:
+            emit(dict(event="error", message=str(exc)))
+
+
+if __name__ == "__main__":
+    session(sys.stdin, lambda event: print(json.dumps(event), flush=True))

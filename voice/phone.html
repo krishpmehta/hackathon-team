@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to the Pi</title>
+<style>
+*{box-sizing:border-box}body{max-width:36rem;margin:10vh auto;padding:1.5rem;background:#f8f6f1;color:#202720;font:1.1rem/1.5 system-ui}h1{font-size:2rem}input,button{display:block;width:100%;margin:.5rem 0 1rem;padding:.8rem;border:1px solid #5b695e;border-radius:.5rem;font:inherit}button{background:#234c38;color:white}button:disabled{opacity:.6}small{display:block;color:#465148}
+</style>
+<h1>Talk to the Pi</h1>
+<label>Pairing code<input id="code" type="password" autocomplete="off"></label>
+<button id="talk">Start recording</button><p role="status" id="status"></p>
+<p id="transcript"></p><p id="reply"></p><small id="timing"></small>
+<script>
+const el = id => document.getElementById(id);
+let ctx, recorder, timer, stopped;
+function finish(){ stopped=performance.now(); recorder.stop(); }
+const times = [];
+
+async function wav(blob) {
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start();
+  const values = (await offline.startRendering()).getChannelData(0);
+  const out = new DataView(new ArrayBuffer(44 + values.length * 2));
+  function tag(i, str) { for (const c of str) out.setUint8(i++, c.charCodeAt(0)); }
+  tag(0,'RIFF'); out.setUint32(4, out.byteLength-8,true); tag(8,'WAVE'); tag(12,'fmt ');
+  out.setUint32(16,16,true); out.setUint16(20,1,true); out.setUint16(22,1,true);
+  out.setUint32(24,16000,true); out.setUint32(28,32000,true); out.setUint16(32,2,true);
+  out.setUint16(34,16,true); tag(36,'data'); out.setUint32(40,values.length*2,true);
+  values.forEach((v,i) => out.setInt16(44+2*i, Math.round(Math.max(-1,Math.min(1,v))*32767), true));
+  return out.buffer;
+}
+
+async function submit(blob, stopped) {
+  const body = await wav(blob);
+  const sent = performance.now();
+  const response = await fetch('/turn', {method:'POST', headers:{Authorization:'Bearer '+el('code').value.trim()}, body});
+  if (!response.ok) throw Error(response.status+' '+response.statusText);
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let pending='', at=ctx.currentTime, carry='', first, ended=false, upload, transcription;
+  function event(e) {
+    if (e.event==='error') throw Error(e.message);
+    if (e.event==='received') upload=(performance.now()-sent)/1000;
+    if (e.event==='transcript') {
+      el('transcript').textContent='You: '+e.text;
+      transcription=e.transcription_s;
+    }
+    if (e.event==='pcm') {
+      const raw=carry+atob(e.data), count=Math.floor(raw.length/2);
+      carry=raw.slice(count*2);
+      if (!count) return;
+      const buffer=ctx.createBuffer(1,count,24000), values=buffer.getChannelData(0);
+      for(let i=0;i<count;i++){
+        const n=raw.charCodeAt(2*i) + 256*raw.charCodeAt(2*i+1);
+        values[i]=(n>=32768?n-65536:n)/32768;
+      }
+      const node=ctx.createBufferSource();
+      node.buffer=buffer; node.connect(ctx.destination);
+      at=Math.max(at,ctx.currentTime+0.025); node.start(at);
+      if(first===undefined) first=(performance.now()-stopped)/1000+at-ctx.currentTime;
+      at+=buffer.duration;
+      el('status').textContent='Speaking';
+    }
+    if(e.event==='done') {
+      ended=true;
+      el('reply').textContent='Pi: '+e.reply;
+      if(e.audio_error) el('status').textContent='Voice unavailable: '+e.audio_error;
+      if(first!==undefined && !e.audio_error) {
+        times.push(first);
+        const recent=times.slice(-5).sort((a,b)=>a-b);
+        const mid=Math.floor(recent.length/2);
+        const median=(recent[mid]+recent[Math.floor((recent.length-1)/2)])/2;
+        el('timing').textContent='Upload + acknowledgement '+upload.toFixed(2)+' s · transcription '+transcription.toFixed(2)+' s · first phrase '+e.first_phrase_s.toFixed(2)+' s · stop to playback '+first.toFixed(2)+' s · last '+recent.length+' turns: median '+median.toFixed(2)+' s, slowest '+recent.at(-1).toFixed(2)+' s';
+      }
+    }
+  }
+  while(true) {
+    const {value,done}=await reader.read();
+    if(done) break;
+    pending+=decoder.decode(value,{stream:true});
+    const lines=pending.split('\n'); pending=lines.pop();
+    for(const line of lines) if(line) event(JSON.parse(line));
+  }
+  if(!ended) throw Error('Connection closed before the reply finished');
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,at-ctx.currentTime)*1000));
+  if(el('status').textContent==='Speaking') el('status').textContent='Ready';
+}
+
+el('talk').onclick=async()=>{
+  if(recorder?.state==='recording'){ finish(); return; }
+  const button=el('talk');
+  let stream;
+  button.disabled=true;
+  try {
+    if(!el('code').value.trim()) throw Error('Enter the pairing code shown on the Pi');
+    if(!navigator.mediaDevices?.getUserMedia) throw Error('Open the HTTPS address to enable microphone access');
+    ctx ??= new AudioContext();
+    await ctx.resume();
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recorder=new MediaRecorder(stream);
+    const chunks=[];
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    recorder.onstop=async()=>{
+      clearTimeout(timer);
+      stream.getTracks().forEach(t=>t.stop());
+      button.disabled=true; button.textContent='Start recording';
+      el('status').textContent='Waiting for the Pi';
+      try { await submit(new Blob(chunks,{type:recorder.mimeType}),stopped); }
+      catch(e){el('status').textContent=e.message;}
+      finally{button.disabled=false;}
+    };
+    recorder.start();
+    timer=setTimeout(()=>{if(recorder.state==='recording') finish();},59000);
+    button.textContent='Finish question'; el('status').textContent='Listening';
+  }catch(e){stream?.getTracks().forEach(t=>t.stop());el('status').textContent=e.message;}
+  finally{button.disabled=false;}
+};
+</script></html>
