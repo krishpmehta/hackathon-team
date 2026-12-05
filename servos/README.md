@@ -22,19 +22,23 @@ Every move is streamed to the servos at 100 Hz along a curve, so speed and accel
 |---|---|---|
 | `smooth` | Quintic minimum jerk, 10t³ − 15t⁴ + 6t⁵ | Most moves: fast, with soft starts and stops |
 | `snap_in` | Quartic, t⁴: speeds up all the way | The angry flap and slam |
-| `snap_out` | Cubic, 1 − (1 − t)³: leaves fast, brakes in | Twitches, flicks, quick looks |
-| `overshoot` | Cubic "back": passes the target by about 5 %, then settles | Glances, head returning to centre |
-| Spring | Damped spring (ω 11 rad/s, ζ 0.7) | Neck following a person |
+| `snap_out` | Cubic, 1 − (1 − t)³: leaves fast, brakes in | Twitches, flicks |
+| `overshoot` | Cubic "back": passes the target by about 5 %, then settles | Head returning to centre after happy |
+| Spring | Damped spring (ω 11 rad/s, ζ 0.7) | Neck in `idle`: following a person and glancing about |
 | Shudder | Decaying sine | Trembling wings at the top of the angry flap |
 
 A move that would exceed `WING_VMAX` (280°/s) or `NECK_VMAX` (220°/s) is stretched in time. `TEMPO` scales every duration and pause: lower is snappier.
 
-| Mood | Entry gesture | While it lasts |
-|---|---|---|
-| `angry` | Two twitches to 10° with the head jerking ±5°, a big flap to 24° that speeds up all the way, a dying shudder at the top, a slam down that speeds up, a bounce to 8° | A huff every 1.5–3 s: wings to 9°, head ±4° |
-| `happy` | Three flaps to 25°, each popping back to 22°, quicker each time; the head wiggles ±8° from side to side; a bouncy landing (5° → 9° → 5° → 7° → 5°) | A slow ±5° head sway every 1.8–3 s |
-| `focused` | An alert lift to 12° with a springy settle, then three small flaps that fade (11°, 9.5°, 8°) | The neck follows the person on the spring, within ±20°. A quick wing flick when someone reappears after 1.5 s |
-| `idle` | Wings settle to 5° | Every 1–2.6 s: a quick glance of 12–35° that overshoots and settles, a double take, or a wing ruffle (5° → 9° → 6° → 8° → 5°) |
+There are four states:
+
+| State | When | Entry gesture | While it lasts |
+|---|---|---|---|
+| `happy` | Happy or excited | Three flaps to 25°, each popping back to 22°, quicker each time; the head wiggles ±8° from side to side; a bouncy landing (5° → 9° → 5° → 7° → 5°) | A slow ±5° head sway every 1.8–3 s |
+| `angry` | Angry | Two twitches to 10° with the head jerking ±5°, a big flap to 24° that speeds up all the way, a dying shudder at the top, a slam down that speeds up, a bounce to 8° | A huff every 1.5–3 s: wings to 9°, head ±4° |
+| `sad` | Nobody there | A long, slow sigh (wings to 8° and back) | Everything slows down: the head turns slowly from side to side (15–32°, about 2 s per turn), as if looking for someone, with the odd sigh |
+| `idle` | The null state: whenever it is not happy, angry or sad | A small hello flap to 10° | The neck follows the person on the spring, within ±20°, and the wings flick when someone reappears. With no one to follow, quick glances of 12–30° with a small overshoot. A wing ruffle every 4–8 s |
+
+`robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
 A new mood interrupts the current gesture at once, from wherever the wings and neck are. On exit the wings go to 5°, the neck to centre, and torque turns off.
 
@@ -44,23 +48,23 @@ What the owl does in each situation the eyes can show. The eyes decide the situa
 
 | State | Eyes | Movement |
 |---|---|---|
-| Nobody (`idle`) | Calm: a blink every 2.5–6.5 s, a slow small glance aside every 7–14 s | `idle`: glances, double takes, wing ruffles |
-| Someone arrives (`greet`, 1 s) | Widen once in greeting | `focused`: alert lift and fading flaps; the neck starts turning to them |
-| Following a person (`tracking`) | Squint from both lids, gaze following the person | `focused`: neck follows on the spring; wing flick when they reappear |
+| Nobody (eyes `idle`) | Calm: a blink every 2.5–6.5 s, a slow small glance aside every 7–14 s | `sad`: slow sighs, the head slowly looking for someone |
 | Pat (`happy`, 1.5 s) | Lower lids rise into happy crescents, then a slow blink | `happy`: quickening flaps, head wiggle, bouncy landing |
-| Phone raised (`angry`) | Inner upper-lid corners drop toward the beak, direct stare, no blinking | `angry`: twitches, accelerating flap, shudder, slam, then huffs |
-| Listening | Wide and centred | `focused` |
-| Thinking | Squint and glance aside | `focused` |
-| Speaking, neutral reply | Look back at the person | `focused` |
 | Speaking or just spoke, happy reply | Happily curved lower lids | `happy` |
-| Speaking or just spoke, curious reply | Wide, looking slightly up, large pupils | `focused` |
-| Speaking or just spoke, annoyed reply | Narrowed, inner corners angled down | `angry` |
-| Speaking or just spoke, sad reply | Heavy lids, outer corners down, looking down | `focused` |
-| Mood `drive angry` (head daemon) | Narrowed, inner corners down toward the beak, no blinking | `angry` |
 | Mood `drive excited` (head daemon) | Wide, happily curved, sparkling, pulsing pupils | `happy` |
-| Mood `drive focused` (head daemon) | The tracking squint, gaze on the person | `focused` |
+| Phone raised (`angry`) | Inner upper-lid corners drop toward the beak, direct stare, no blinking | `angry`: twitches, accelerating flap, shudder, slam, then huffs |
+| Speaking or just spoke, annoyed reply | Narrowed, inner corners angled down | `angry` |
+| Mood `drive angry` (head daemon) | Narrowed, inner corners down toward the beak, no blinking | `angry` |
+| Someone arrives (`greet`, 1 s) | Widen once in greeting | `idle`: hello flap; the neck turns to them |
+| Following a person (`tracking`) | Squint from both lids, gaze following the person | `idle`: neck follows on the spring |
+| Listening | Wide and centred | `idle` |
+| Thinking | Squint and glance aside | `idle` |
+| Speaking, neutral reply | Look back at the person | `idle` |
+| Speaking or just spoke, curious reply | Wide, looking slightly up, large pupils | `idle` |
+| Speaking or just spoke, sad reply | Heavy lids, outer corners down, looking down | `idle` (`sad` means nobody is there) |
+| Mood `drive focused` (head daemon) | The tracking squint, gaze on the person | `idle` |
 
-"Just spoke" lasts 2.5 s after the reply ends. If the eyes go quiet for 2 s, the servos return to `idle`.
+"Just spoke" lasts 2.5 s after the reply ends. If the eyes go quiet for 2 s, the servos fall back to `idle`.
 
 ## Follow the face (`--face`)
 
@@ -79,11 +83,11 @@ systemctl --user daemon-reload && systemctl --user enable --now owl-servos
 
 Log: `sudo journalctl _SYSTEMD_USER_UNIT=owl-servos.service -o cat -f`. Stopping the service rests the servos and turns torque off. Tests: `python3 -m unittest discover -s servos -v` from the repository root.
 
-Neck sign, measured on the robot 2026-12-05: −20° turns the neck left. Check that focused following turns toward the person; flip `NECK_DIR` if it turns away.
+Neck sign, measured on the robot 2026-12-05: −20° turns the neck left. Check that `idle` following turns toward the person; flip `NECK_DIR` if it turns away.
 
 ## Topics
 
-- `robot/mood`: `idle`, `happy`, `focused` or `angry`
+- `robot/mood`: `happy`, `angry`, `sad` or `idle`
 - `robot/target`: `{"x": 0.25}` (−1 left … +1 right, 0 = image centre) or `null`. Proposed format, to be agreed with `main.py` and the eyes.
 
 ## Run

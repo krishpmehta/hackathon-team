@@ -1,7 +1,8 @@
 """Servos.py - moves the owl's wings and neck for the current mood.
 
 Listens on MQTT (see docs/architecture.md):
-  robot/mood    "idle" | "happy" | "focused" | "angry"   (retained, on change)
+  robot/mood    "happy" | "angry" | "sad" | "idle"   (retained, on change)
+                happy = happy/excited, sad = nobody there, idle = the null state (anything else)
   robot/target  {"x": -1..1} or null   x = where the person is, 0 = image centre, + = right
 
 Each mood plays a one-time entry gesture, then loops its steady motion.
@@ -42,8 +43,8 @@ NECK_DIR = +1             # flip to -1 if the head turns the wrong way when foll
 WING_MIN = 5              # deg, rest
 WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
-FOCUSED_FLAP_MAX = 12     # deg, small flaps while focused
-FOCUSED_NECK_LIMIT = 20   # deg, neck stays near centre while focused
+FOLLOW_NECK_LIMIT = 20    # deg, neck stays near centre while following a person
+GLANCE_LIMIT = 30         # deg, idle glances with nobody to follow
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
@@ -66,7 +67,8 @@ MID = 2048
 STEPS_PER_DEG = 4096 / 360
 ADDR_TORQUE_ENABLE = 40
 ADDR_ACC = 41             # acc(1) pos(2) time(2) speed(2)
-MOODS = ("idle", "happy", "focused", "angry")
+MOODS = ("happy", "angry", "sad", "idle")         # idle = null state: none of the other three
+ALIASES = {"excited": "happy", "neutral": "idle", "null": "idle", "focused": "idle"}
 # ---------------------------------------------------------------------------
 
 
@@ -172,6 +174,7 @@ class MoodPlayer(threading.Thread):
     # -- inputs (called from MQTT, the face or the keyboard) --
     def set_mood(self, mood):
         mood = mood.strip().lower()
+        mood = ALIASES.get(mood, mood)
         if mood not in MOODS:
             print(f"ignored unknown mood: {mood!r}")
             return
@@ -297,21 +300,44 @@ class MoodPlayer(threading.Thread):
             self.move(v, 0.5, smooth, neck=5 * side)
             self.move(v, 0.5, smooth, neck=0)
 
-    def focused(self, v):
-        # alert lift with a springy settle, then three small flaps that fade out.
-        # The neck follows the person on a spring the whole time.
-        plan = [(0.10, 12, snap_out), (0.08, 9, smooth), (0.07, 11, smooth), (0.10, WING_MIN, smooth)]
-        for amp in (11, 9.5, 8):
-            plan += [(0.15, amp, smooth), (0.15, WING_MIN, smooth)]
-        flick = [(0.07, 10, snap_out), (0.14, WING_MIN, smooth)]    # someone (re)appeared
+    def idle(self, v):
+        # Null state: present and attentive, nothing special going on.
+        # The neck follows the person on the spring; with no one to follow it glances about
+        # (the spring gives each glance a quick start and a small overshoot). The wings say
+        # hello with a small flap, flick when someone reappears and ruffle now and then.
+        plan = [(0.10, 10, snap_out), (0.12, WING_MIN, smooth)]
+        flick = [(0.07, 10, snap_out), (0.14, WING_MIN, smooth)]
+        ruffle = [(0.07, 9, snap_out), (0.07, 6, smooth), (0.06, 8, snap_out), (0.10, WING_MIN, smooth)]
 
-        goal, seen_seq, last_seen = self.neck_deg, self.target_seq, time.monotonic()
+        goal, seen_seq, last_seen = self.neck_deg, self.target_seq, -math.inf
+        next_glance = next_ruffle = time.monotonic() + random.uniform(1.0, 2.5)
         self.neck_vel = 0.0
         seg = None                       # (start, dur, from, to, curve)
         last = time.monotonic()
         while True:
             now = time.monotonic()
             dt, last = min(0.05, now - last), now
+            # neck: follow a fresh reading, or glance about when nobody has been seen for a while
+            x = self.target_x
+            if self.target_seq != seen_seq:
+                seen_seq = self.target_seq
+                if x is not None:
+                    if now - last_seen > 1.5 and not plan and seg is None:
+                        plan += flick
+                    last_seen = now
+                    if abs(x) > 0.08:                      # dead zone near centre
+                        goal = clamp(self.neck_deg + x * CAMERA_HALF_FOV * FOLLOW_GAIN,
+                                     -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+            following = now - last_seen < 2.0
+            if not following and now >= next_glance:
+                step = random.uniform(12, 30) * random.choice((-1, 1))
+                goal = clamp(goal + step if abs(goal + step) <= GLANCE_LIMIT else goal - step,
+                             -GLANCE_LIMIT, GLANCE_LIMIT)
+                next_glance = now + random.uniform(1.2, 2.8) * TEMPO
+            if now >= next_ruffle:
+                if not plan and seg is None:
+                    plan += ruffle
+                next_ruffle = now + random.uniform(4.0, 8.0) * TEMPO
             # wings: work through the plan
             if seg is None and plan:
                 dur, to, curve = plan.pop(0)
@@ -323,44 +349,23 @@ class MoodPlayer(threading.Thread):
                 wing = w0 + (w1 - w0) * curve(t)
                 if t >= 1.0:
                     seg = None
-            # neck: a new reading sets a new goal; the spring gets there
-            x = self.target_x
-            if self.target_seq != seen_seq:
-                seen_seq = self.target_seq
-                if x is not None:
-                    if now - last_seen > 1.5 and not plan and seg is None:
-                        plan += flick
-                    last_seen = now
-                    if abs(x) > 0.08:                      # dead zone near centre
-                        goal = clamp(self.neck_deg + x * CAMERA_HALF_FOV * FOLLOW_GAIN,
-                                     -FOCUSED_NECK_LIMIT, FOCUSED_NECK_LIMIT)
-            neck = clamp(self.follow(goal, dt), -FOCUSED_NECK_LIMIT, FOCUSED_NECK_LIMIT)
-            self.pose(wing, neck)
+            limit = FOLLOW_NECK_LIMIT if following else GLANCE_LIMIT
+            self.pose(wing, clamp(self.follow(goal, dt), -limit, limit))
             self.tick(v)
 
-    def idle(self, v):
-        # wings settle, then the owl looks about: quick glances that overshoot and settle,
-        # the odd double-take, and now and then a ruffle of the wings
-        self.move(v, 0.4, smooth, wing=WING_MIN)
+    def sad(self, v):
+        # Nobody there: everything slows down. A long sigh, then the head turns slowly
+        # from side to side as if looking for someone, with the odd sigh in between.
+        self.move(v, 0.9, smooth, wing=8)
+        self.move(v, 1.4, smooth, wing=WING_MIN, neck=random.choice((-12, 12)))
         while True:
-            r = random.random()
-            if r < 0.55:
-                step = random.uniform(12, 35) * random.choice((-1, 1))
-                if abs(self.neck_deg + step) > 30:
-                    step = -step
-                self.move(v, random.uniform(0.35, 0.6), overshoot, neck=self.neck_deg + step)
-            elif r < 0.75:
-                there = random.uniform(15, 28) * random.choice((-1, 1))
-                self.move(v, 0.3, snap_out, neck=there)
-                self.pause(0.2, v)
-                self.move(v, 0.15, snap_out, neck=0)
-                self.pause(0.15, v)
-                self.move(v, 0.25, overshoot, neck=there)
+            self.pause(random.uniform(1.5, 3.0), v)
+            if random.random() < 0.65:
+                there = random.uniform(15, 32) * (-1 if self.neck_deg > 0 else 1)
+                self.move(v, random.uniform(1.8, 2.6), smooth, neck=there)
             else:
-                for to, dur, curve in ((9, 0.07, snap_out), (6, 0.07, smooth), (8, 0.06, snap_out),
-                                       (WING_MIN, 0.1, smooth)):
-                    self.move(v, dur, curve, wing=to)
-            self.pause(random.uniform(1.0, 2.6), v)
+                self.move(v, 0.9, smooth, wing=8)
+                self.move(v, 1.5, smooth, wing=WING_MIN)
 
     def run(self):
         self.rest()
@@ -404,7 +409,7 @@ def run_mqtt(player):
 
 
 def run_keyboard(player):
-    print("Type a mood (idle, happy, focused, angry), 'x 0.4' to set the target, 'x none', or 'q'.")
+    print("Type a mood (happy, angry, sad, idle), 'x 0.4' to set the target, 'x none', or 'q'.")
     while True:
         line = input("> ").strip().lower()
         if line in ("q", "quit", "exit"):
@@ -420,20 +425,15 @@ def run_keyboard(player):
 
 
 # Face situation (eyes/behavior.py mode) -> servo mood. The eyes decide; the servos follow.
+# Four states: happy/excited, angry, sad (nobody there) and idle, the null state for everything else.
 FACE_MOODS = {
-    "idle": "idle",
+    "idle": "sad",             # the eyes' idle means nobody is there
     "happy": "happy",          # pat: happy crescents
     "angry": "angry",          # phone glare
-    "greet": "focused",        # someone arrived: the eyes widen, the neck turns to them
-    "tracking": "focused",
-    "listening": "focused",
-    "thinking": "focused",
-    "speaking": "focused",
 }
-REPLY_MOODS = {"happy": "happy", "annoyed": "angry",
-               "curious": "focused", "sad": "focused", "neutral": "focused"}
-DRIVE_MOODS = {"angry": "angry", "excited": "happy", "focused": "focused"}
-FACE_STALE_S = 2.0         # no word from the eyes this long -> idle
+REPLY_MOODS = {"happy": "happy", "annoyed": "angry"}
+DRIVE_MOODS = {"angry": "angry", "excited": "happy"}
+FACE_STALE_S = 2.0         # no word from the eyes this long -> idle (null state)
 
 
 def face_mood(mode):
@@ -443,7 +443,7 @@ def face_mood(mode):
     if kind == "drive":
         return DRIVE_MOODS.get(detail, "idle")
     if kind in ("speaking", "after") and detail:
-        return REPLY_MOODS.get(detail, "focused")
+        return REPLY_MOODS.get(detail, "idle")
     return FACE_MOODS.get(mode, "idle")
 
 
@@ -501,9 +501,9 @@ def run_face(player, path=None):
 
 
 def run_demo(player):
-    for mood, seconds in (("happy", 6), ("angry", 3), ("focused", 4), ("idle", 6)):
+    for mood, seconds in (("happy", 5), ("angry", 4), ("idle", 4), ("sad", 7)):
         player.set_mood(mood)
-        if mood == "focused":
+        if mood == "idle":
             for x in (0.5, 0.5, 0.0, -0.5):
                 player.set_target(x)
                 time.sleep(seconds / 4)

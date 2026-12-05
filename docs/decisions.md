@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-05] · Servos have four states: `happy` (happy/excited), `angry`, `sad` (nobody there) and `idle`, the null state whenever none of the others applies; `focused` is folded into `idle` · Krish's call: four basic states are easier to read on the robot than a separate focused mode.
+
 - [2026-12-05] · Servos follow the face: `eyes/eyesd.py` announces its current mode and the person's x on `owl-servos.sock`, and `Servos.py --face` maps it to Ishan's four moods (`face_mood()`); expressions unchanged · Krish asked that wing and neck emotions always match the eyes; the eyes already decide the emotion, so one source of truth, and `--face` replaces MQTT input until `main.py` exists.
 - [2026-12-05] · Show reply text as Qwen generates it and keep early clause synthesis optional · readers can see an answer while ElevenLabs prepares speech.
 
