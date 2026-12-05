@@ -2,6 +2,7 @@
 
     python3 track.py --moods                      # camera, send to owl-head and owl-eyes
     python3 track.py --dry-run                    # camera, print events instead
+    python3 track.py --moods --verbose --view 8080   # also print sends and serve the live view
     python3 track.py --from runs/x.jsonl --moods  # recording at its own pace, real sends
 
 Frames come from vision/camera.py, which must provide frames(): an iterator of dicts
@@ -29,20 +30,27 @@ def recording(path):
         yield frame
 
 
-def camera():
+def camera(view_port=None):
     try:
         from camera import frames
     except ImportError as exc:
         raise SystemExit(f"track: no camera: {exc}. vision/camera.py must provide frames().")
-    return frames()
+    return frames(view_port=view_port)
 
 
-def sender(dry_run):
+def show(event, name, ok=None):
+    mark = "" if ok is None else ("  sent" if ok else "  NOT SENT (daemon not running?)")
+    print(f"{time.monotonic():10.2f}  {name:<9} {json.dumps(event)}{mark}", flush=True)
+
+
+def sender(dry_run, verbose):
     if dry_run:
-        return lambda event, name: print(f"{time.monotonic():10.2f}  {name:<9} {json.dumps(event)}", flush=True)
+        return show
     sys.path.insert(0, os.environ.get("OWL_HEAD_DIR", os.path.join(HERE, "..", "head")))
     from link import send
-    return send
+    if not verbose:
+        return send
+    return lambda event, name: show(event, name, send(event, name))
 
 
 def main():
@@ -50,12 +58,14 @@ def main():
     ap.add_argument("--phone-rule", choices=("hand", "any"), default="hand")
     ap.add_argument("--moods", action="store_true", help="also switch the head's mood")
     ap.add_argument("--dry-run", action="store_true", help="print events instead of sending them")
+    ap.add_argument("--verbose", action="store_true", help="print every event as it is sent")
+    ap.add_argument("--view", type=int, metavar="PORT", help="also serve the camera's live view on PORT")
     ap.add_argument("--from", dest="source", metavar="JSONL", help="replay a recording instead of the camera")
     a = ap.parse_args()
 
-    send = sender(a.dry_run)
+    send = sender(a.dry_run, a.verbose)
     logic = Logic(phone_rule=a.phone_rule, moods=a.moods)
-    frames = recording(a.source) if a.source else camera()
+    frames = recording(a.source) if a.source else camera(a.view)
     print(f"track: phone rule {a.phone_rule}, moods {'on' if a.moods else 'off'}", file=sys.stderr, flush=True)
     try:
         for frame in frames:
