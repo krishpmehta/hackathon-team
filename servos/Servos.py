@@ -40,10 +40,11 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 SPEED_FAST = 3000         # steps/s
 SPEED_NORMAL = 1600
-SPEED_SLOW = 350
-FLAP_SPEED_HAPPY = 2400   # steps/s (1.5x the original 1600)
-FLAP_SPEED_FOCUSED = 525  # steps/s (1.5x the original 350)
-ANGRY_RISE_ACC = 40       # low acc = speed visibly builds up linearly on the big angry flap
+SPEED_SLOW = 420          # idle look-around and neck following
+FLAP_SPEED_HAPPY = 2900   # steps/s
+FLAP_SPEED_FOCUSED = 650  # steps/s
+ANGRY_RISE_ACC = 55       # low acc = speed visibly builds up linearly on the big angry flap
+PAUSE = 0.8               # multiply all pauses between moves (lower = snappier)
 ACC_FAST = 150          # acceleration register (x100 steps/s^2)
 ACC_NORMAL = 50
 ACC_SLOW = 20
@@ -179,28 +180,26 @@ class MoodPlayer(threading.Thread):
         for _ in range(2):
             self.wings(WING_MIN + 4, SPEED_FAST, ACC_FAST, v)
             self.wings(WING_MIN, SPEED_FAST, ACC_FAST, v)
-        self.wait(0.15, v)
+        self.wait(0.15 * PAUSE, v)
         # 2. the big flap: speed builds up linearly all the way to the top
         self.wings(WING_MAX, SPEED_FAST, ANGRY_RISE_ACC, v)
         # 3. shudder at the top
         for _ in range(2):
             self.wings(WING_MAX - 4, SPEED_FAST, ACC_FAST, v)
             self.wings(WING_MAX, SPEED_FAST, ACC_FAST, v)
-        self.wait(0.2, v)
+        self.wait(0.2 * PAUSE, v)
         # 4. slam down at full acceleration, then hold still
         self.wings(WING_MIN, SPEED_FAST, ACC_FAST, v)
         while True:
             self.wait(1.0, v)
 
     def happy(self, v):
-        # three bouncy flaps, then a gentle head wiggle
+        # three bouncy flaps, then hold still
         for _ in range(3):
             self.wings(WING_MAX, FLAP_SPEED_HAPPY, ACC_NORMAL * 2, v)
             self.wings(WING_MIN, FLAP_SPEED_HAPPY, ACC_NORMAL * 2, v)
         while True:
-            for deg in (6, -6):
-                self.neck(deg, SPEED_SLOW, ACC_SLOW)
-                self.wait(1.2, v)
+            self.wait(1.0, v)
 
     def focused(self, v):
         # a few small slow flaps, then wings rest; neck keeps gently following the target
@@ -213,7 +212,7 @@ class MoodPlayer(threading.Thread):
                 moves_left -= 1
                 deg = FOCUSED_FLAP_MAX if flap_up else WING_MIN
                 self.bus.write(wing_pos(deg), FLAP_SPEED_FOCUSED, ACC_SLOW * 2)
-                next_flap = now + travel_time(WING_MIN, FOCUSED_FLAP_MAX, FLAP_SPEED_FOCUSED) + 0.25
+                next_flap = now + travel_time(WING_MIN, FOCUSED_FLAP_MAX, FLAP_SPEED_FOCUSED) + 0.25 * PAUSE
                 flap_up = not flap_up
             x = self.target_x
             if x is not None and abs(x) > 0.08:              # dead zone near centre
@@ -227,7 +226,7 @@ class MoodPlayer(threading.Thread):
         self.wings(WING_MIN, SPEED_SLOW * 2, ACC_NORMAL, v)
         while True:
             self.neck(random.uniform(-30, 30), SPEED_SLOW, ACC_SLOW)
-            self.wait(random.uniform(2.5, 4.5), v)
+            self.wait(random.uniform(2.5, 4.5) * PAUSE, v)
 
     def run(self):
         self.rest()
