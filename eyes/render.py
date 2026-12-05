@@ -29,6 +29,7 @@ class Pose:
     lower: float = 0.0    # lower lid, 0 down .. 1 raised (happy crescent)
     tilt: float = 0.0     # 0 .. 1, inner corner of the upper lid drops toward the beak
     pupil: float = 1.0    # pupil scale
+    squint: float = 0.0   # 0 .. 1, lower lid rises in a flat, tense line (angry squint, not a smile)
 
     def eased(self, target, alpha):
         return Pose(*(a + (b - a) * alpha for a, b in zip(self.astuple(), target.astuple())))
@@ -81,6 +82,8 @@ class EyeRenderer:
         u = (x - self.cx) / self.r
         y = self.cy + 1.12 * self.r - pose.lower * 1.25 * self.r
         y -= pose.lower * 0.55 * self.r * (1 - u * u)                     # arch upward: happy crescent
+        y -= pose.squint * 1.0 * self.r                                   # squint: flat rise
+        y -= pose.squint * 0.12 * self.r * u * self.inner                 # inner corner a little higher
         return y
 
     def render(self, pose):
@@ -103,7 +106,7 @@ class EyeRenderer:
         d.polygon([(xs[0], -1)] + top + [(xs[-1], -1)], fill=LID)
         d.polygon([(xs[0], self.big[1] + 1)] + bottom + [(xs[-1], self.big[1] + 1)], fill=LID)
         d.line(top, fill=LID_EDGE, width=width)
-        if pose.lower > 0.02:
+        if pose.lower > 0.02 or pose.squint > 0.02:
             d.line(bottom, fill=LID_EDGE, width=width)
 
         img = Image.composite(img, self.outside, self.mask)
