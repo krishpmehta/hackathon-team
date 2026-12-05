@@ -85,6 +85,84 @@ class FaceMood(unittest.TestCase):
         self.assertIsNone(eyesd.face_event(b, 5.0)["x"])                                  # person gone
 
 
+class RecordingBus:
+    """Stands in for the servo board and keeps every setpoint in degrees."""
+
+    def __init__(self):
+        self.log = []                                  # (time, wing deg, neck deg)
+
+    def write(self, positions, speed, acc):
+        wing = (positions[Servos.LEFT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
+        right = Servos.RIGHT_WING_DIR * (positions[Servos.RIGHT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
+        neck = Servos.NECK_DIR * (positions[Servos.NECK] - Servos.MID) / Servos.STEPS_PER_DEG
+        assert abs(wing - right) < 0.2, "wings out of step"
+        self.log.append((time.monotonic(), wing, neck))
+
+
+class Motion(unittest.TestCase):
+    def test_curves(self):
+        for curve in (Servos.smooth, Servos.snap_in, Servos.snap_out, Servos.overshoot):
+            self.assertAlmostEqual(curve(0.0), 0.0, places=6)
+            self.assertAlmostEqual(curve(1.0), 1.0, places=6)
+        self.assertGreater(max(Servos.overshoot(i / 100) for i in range(101)), 1.03)   # passes the target
+        self.assertAlmostEqual(Servos.PEAK[Servos.smooth], 1.875, places=2)            # quintic peak speed
+
+    def play(self, mood, seconds, target=None):
+        bus = RecordingBus()
+        p = Servos.MoodPlayer(bus)
+        p.mood = mood
+        p.start()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if target is not None:
+                p.set_target(target)
+            time.sleep(0.1)
+        p.stop()
+        p.join(1)
+        return bus.log[1:]                              # skip the slow move to rest
+
+    def check(self, log, neck_limit=Servos.NECK_LIMIT):
+        self.assertGreater(len(log), 20)
+        speeds = []
+        for (t0, w0, n0), (t1, w1, n1) in zip(log, log[1:]):
+            dt = max(t1 - t0, Servos.TICK)              # setpoints arrive at least a tick apart
+            speeds.append((abs(w1 - w0) / dt, abs(n1 - n0) / dt))
+        for _, w, n in log:
+            self.assertGreaterEqual(w, Servos.WING_MIN - 1e-6)
+            self.assertLessEqual(w, Servos.WING_MAX + 1e-6)
+            self.assertLessEqual(abs(n), neck_limit + 1e-6)
+        self.assertLessEqual(max(s[0] for s in speeds), Servos.WING_VMAX * 1.1)
+        self.assertLessEqual(max(s[1] for s in speeds), Servos.NECK_VMAX * 1.1)
+        return speeds
+
+    def test_angry(self):
+        log = self.play("angry", 2.2)
+        self.check(log)
+        self.assertGreater(max(w for _, w, _ in log), 23)                 # the big flap happened
+
+    def test_happy(self):
+        log = self.play("happy", 2.0)
+        self.check(log)
+        tops = sum(1 for a, b, c in zip(log, log[1:], log[2:]) if b[1] >= 24.5 and b[1] >= a[1] and b[1] >= c[1])
+        self.assertGreaterEqual(tops, 3)                                  # three flaps
+
+    def test_focused_follows(self):
+        log = self.play("focused", 2.0, target=0.5)
+        self.check(log, Servos.FOCUSED_NECK_LIMIT)
+        self.assertGreater(log[-1][2], 5)                                 # neck turned toward +x
+
+    def test_idle(self):
+        self.check(self.play("idle", 3.5))
+
+    def test_speed_is_not_a_trapezoid(self):
+        """Acceleration varies within a move: no long stretch of constant speed change."""
+        log = self.play("happy", 1.8)
+        v = [(b[1] - a[1]) / max(b[0] - a[0], 1e-3) for a, b in zip(log, log[1:])]
+        acc = [(b - a) for a, b in zip(v, v[1:])]
+        changes = sum(1 for a, b in zip(acc, acc[1:]) if abs(b - a) > 1.0)
+        self.assertGreater(changes, len(acc) // 3)
+
+
 class FaceSocket(unittest.TestCase):
     def test_handle_face(self):
         p = FakePlayer()
