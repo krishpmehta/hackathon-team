@@ -35,7 +35,7 @@ WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
 FOCUSED_FLAP_MAX = 12     # deg, small flaps while focused
 FOCUSED_NECK_LIMIT = 20   # deg, neck stays near centre while focused
-FOCUSED_FLAPS = 3         # small flaps when focused starts, then the wings rest
+FOCUSED_FLAPS = 6        # small flaps when focused starts, then the wings rest
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 SPEED_FAST = 3000         # steps/s
@@ -43,7 +43,8 @@ SPEED_NORMAL = 1600
 SPEED_SLOW = 350
 FLAP_SPEED_HAPPY = 2400   # steps/s (1.5x the original 1600)
 FLAP_SPEED_FOCUSED = 525  # steps/s (1.5x the original 350)
-ACC_FAST = 150           # acceleration register (x100 steps/s^2)
+ANGRY_RISE_ACC = 40       # low acc = speed visibly builds up linearly on the big angry flap
+ACC_FAST = 150          # acceleration register (x100 steps/s^2)
 ACC_NORMAL = 50
 ACC_SLOW = 20
 
@@ -99,8 +100,17 @@ def neck_pos(deg):
     return {NECK: MID + NECK_DIR * clamp(deg, -NECK_LIMIT, NECK_LIMIT) * STEPS_PER_DEG}
 
 
-def travel_time(deg_from, deg_to, speed):
-    return abs(deg_to - deg_from) * STEPS_PER_DEG / speed + 0.08
+def travel_time(deg_from, deg_to, speed, acc=0):
+    """Seconds a move takes. acc is the servo's acceleration register
+    (x100 steps/s^2): speed ramps up and down linearly at that rate."""
+    d = abs(deg_to - deg_from) * STEPS_PER_DEG
+    a = acc * 100
+    if a <= 0:
+        return d / speed + 0.08
+    ramp = speed * speed / a              # distance to speed up and slow down
+    if d <= ramp:                         # never reaches top speed
+        return 2 * (d / a) ** 0.5 + 0.08
+    return speed / a + d / speed + 0.08
 
 
 class Interrupted(Exception):
@@ -152,7 +162,7 @@ class MoodPlayer(threading.Thread):
 
     def wings(self, deg, speed, acc, version):
         self.bus.write(wing_pos(deg), speed, acc)
-        self.wait(travel_time(self.wing_deg, deg, speed), version)
+        self.wait(travel_time(self.wing_deg, deg, speed, acc), version)
         self.wing_deg = deg
 
     def neck(self, deg, speed, acc):
@@ -165,9 +175,19 @@ class MoodPlayer(threading.Thread):
 
     # -- moods --
     def angry(self, v):
-        # one big dramatic flap, then hold still
-        self.wings(WING_MAX, SPEED_FAST, ACC_FAST, v)
+        # 1. seething: two small quick twitches near rest
+        for _ in range(2):
+            self.wings(WING_MIN + 4, SPEED_FAST, ACC_FAST, v)
+            self.wings(WING_MIN, SPEED_FAST, ACC_FAST, v)
         self.wait(0.15, v)
+        # 2. the big flap: speed builds up linearly all the way to the top
+        self.wings(WING_MAX, SPEED_FAST, ANGRY_RISE_ACC, v)
+        # 3. shudder at the top
+        for _ in range(2):
+            self.wings(WING_MAX - 4, SPEED_FAST, ACC_FAST, v)
+            self.wings(WING_MAX, SPEED_FAST, ACC_FAST, v)
+        self.wait(0.2, v)
+        # 4. slam down at full acceleration, then hold still
         self.wings(WING_MIN, SPEED_FAST, ACC_FAST, v)
         while True:
             self.wait(1.0, v)
