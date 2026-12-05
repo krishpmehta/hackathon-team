@@ -23,7 +23,12 @@ STATIC = {
 MAX_TEXT = 1000
 MAX_SESSIONS = 128
 MAX_WAV = 2_000_000
-TOKEN = secrets.token_urlsafe(24)
+# A fixed code (VOICE_PAIRING_CODE in ~/.config/pi-voice/env) keeps invite links valid
+# across restarts; without one, every start makes a new code.
+TOKEN = os.environ.get("VOICE_PAIRING_CODE", "").strip() or secrets.token_urlsafe(24)
+if not re.fullmatch(r"[A-Za-z0-9_-]{32}", TOKEN):          # the /join/ route expects this shape
+    raise SystemExit("VOICE_PAIRING_CODE must be 32 letters, digits, '-' or '_' "
+                     "(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')")
 conversations = OrderedDict()
 busy = threading.Lock()
 EYE_STATES = {"listening", "thinking", "speaking", "idle"}

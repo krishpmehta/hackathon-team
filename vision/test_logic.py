@@ -180,12 +180,10 @@ class ExcitedTests(unittest.TestCase):
     def moods(self, frames):
         return [(t, e["mood"]) for t, e in run(Logic(moods=True), frames) if e["type"] == "robot_mood"]
 
-    def test_arms_up_makes_excited_then_back(self):
-        frames = steady(2, [person(STAND, dist=2.0)]) + steady(1, [person(ARMS_UP, dist=2.0)], start=2.0) +             steady(6, [person(STAND, dist=2.0)], start=3.0)
-        got = self.moods(frames)
-        self.assertEqual([m for _, m in got], ["focused", "excited", "focused"])
-        self.assertAlmostEqual(got[1][0], 2.0 + 0.4, delta=0.1)          # after holding 0.4 s
-        self.assertAlmostEqual(got[2][0], 3.0 + 4.0, delta=0.1)          # 4 s after the arms come down
+    def test_arms_up_stays_focused(self):
+        frames = steady(2, [person(STAND, dist=2.0)])
+        frames += steady(2, [person(ARMS_UP, dist=2.0)], start=2.0)
+        self.assertEqual(self.moods(frames), [(0.0, "focused")])
 
     def test_brief_arm_flick_is_ignored(self):
         frames = steady(2, [person(STAND, dist=2.0)]) + steady(0.2, [person(ARMS_UP, dist=2.0)], start=2.0) +             steady(2, [person(STAND, dist=2.0)], start=2.2)
@@ -222,9 +220,9 @@ class ExcitedTests(unittest.TestCase):
             frames.append((round(t, 4), [person((0.35 + off, 0.3, 0.6 + off, 0.95), dist=dist)]))
         return frames
 
-    def test_dancing_side_to_side(self):
+    def test_dancing_stays_focused(self):
         frames = steady(1, [person(STAND, dist=2.0)]) + self.sway(0.8, 0.15, 3, start=1.0)
-        self.assertIn("excited", [m for _, m in self.moods(frames)])
+        self.assertEqual(self.moods(frames), [(0.0, "focused")])
 
     def test_walking_across_is_not_dancing(self):
         frames = [(i / FPS, [person((0.05 + i * 0.01, 0.3, 0.3 + i * 0.01, 0.95), dist=2.0)]) for i in range(60)]
@@ -241,7 +239,7 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_phone_beats_excited(self):
-        frames = steady(2, [person(STAND, dist=2.0)]) +             steady(2, [person(ARMS_UP, dist=2.0), phone((0.45, 0.4, 0.5, 0.5), conf=0.8)], start=2.0)
+        frames = steady(2, [person(STAND, dist=2.0)]) +             steady(2, [person(STAND, dist=0.12), phone((0.45, 0.4, 0.5, 0.5), conf=0.8)], start=2.0)
         got = [m for _, m in self.moods(frames)]
         self.assertEqual(got[-1], "angry")
         self.assertNotIn("excited", got)

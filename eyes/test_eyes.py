@@ -191,6 +191,19 @@ class RenderTests(unittest.TestCase):
             return y
         self.assertGreater(lid_depth(cx + 30), lid_depth(cx - 30) + 15)
 
+    def test_outer_lashes_follow_the_blink(self):
+        for eye in (self.left, self.right):
+            heights = []
+            for upper in (0.18, 0.6):
+                img = eye.render(Pose(upper=upper))
+                lashes = [(x, y) for y in range(img.height) for x in range(img.width)
+                          if img.getpixel((x, y)) == (31, 17, 10)]
+                self.assertGreater(len(lashes), 15)
+                cx = eye.cfg["center"][0]
+                self.assertTrue(all((x - cx) * eye.inner < 0 for x, _ in lashes))
+                heights.append(sum(y for _, y in lashes) / len(lashes))
+            self.assertGreater(heights[1] - heights[0], 15)
+
     def test_closed_shows_no_iris(self):
         img = self.left.render(Pose(upper=1.0))
         self.assertLess(img.getchannel("R").getextrema()[1], 120)
