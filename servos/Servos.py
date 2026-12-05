@@ -41,7 +41,9 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 SPEED_FAST = 3000         # steps/s
 SPEED_NORMAL = 1600
 SPEED_SLOW = 350
-ACC_FAST = 150            # acceleration register (x100 steps/s^2)
+FLAP_SPEED_HAPPY = 2400   # steps/s (1.5x the original 1600)
+FLAP_SPEED_FOCUSED = 525  # steps/s (1.5x the original 350)
+ACC_FAST = 150           # acceleration register (x100 steps/s^2)
 ACC_NORMAL = 50
 ACC_SLOW = 20
 
@@ -173,8 +175,8 @@ class MoodPlayer(threading.Thread):
     def happy(self, v):
         # three bouncy flaps, then a gentle head wiggle
         for _ in range(3):
-            self.wings(WING_MAX, SPEED_NORMAL, ACC_NORMAL, v)
-            self.wings(WING_MIN, SPEED_NORMAL, ACC_NORMAL, v)
+            self.wings(WING_MAX, FLAP_SPEED_HAPPY, ACC_NORMAL * 2, v)
+            self.wings(WING_MIN, FLAP_SPEED_HAPPY, ACC_NORMAL * 2, v)
         while True:
             for deg in (6, -6):
                 self.neck(deg, SPEED_SLOW, ACC_SLOW)
@@ -190,8 +192,8 @@ class MoodPlayer(threading.Thread):
             if moves_left > 0 and now >= next_flap:
                 moves_left -= 1
                 deg = FOCUSED_FLAP_MAX if flap_up else WING_MIN
-                self.bus.write(wing_pos(deg), SPEED_SLOW, ACC_SLOW)
-                next_flap = now + travel_time(WING_MIN, FOCUSED_FLAP_MAX, SPEED_SLOW) + 0.4
+                self.bus.write(wing_pos(deg), FLAP_SPEED_FOCUSED, ACC_SLOW * 2)
+                next_flap = now + travel_time(WING_MIN, FOCUSED_FLAP_MAX, FLAP_SPEED_FOCUSED) + 0.25
                 flap_up = not flap_up
             x = self.target_x
             if x is not None and abs(x) > 0.08:              # dead zone near centre
