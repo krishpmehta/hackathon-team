@@ -47,3 +47,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Brighten Lucy’s Watching eyes for well-lit rooms · eyes · main
 - [x] Make the neck follow a person faster and more closely · servos and eyes · feat/responsive-follow
 - [x] Owl-like head snaps, follow in every mood, repeat lasting gestures, full wing range · servos · feat/responsive-follow
+- [x] Smooth quintic neck paths and live camera-delay measurement · servos · feat/responsive-follow
