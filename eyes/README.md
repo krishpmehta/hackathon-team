@@ -6,9 +6,9 @@ One daemon drives Lucy’s two animated [eye displays](../docs/eye-displays.md) 
 |---|---|
 | Watching | Follows the tracked visitor, blinks, and occasionally glances left or right. Without a visitor, she still blinks and glances. |
 | Phone glare | When the camera detects someone holding a phone, her irises turn red and she squints. This takes priority. |
-| Close-up sparkle | At 45 cm or closer, her eyes widen and sparkle for four seconds. Step back to 60 cm to trigger it again. |
+| Close-up sparkle | At 80 cm or closer, her eyes widen and sparkle for four seconds. Step back to 95 cm to trigger it again. |
 
-When depth is unavailable, the tracker can trigger the sparkle if the visitor fills at least 85% of the image width and 90% of its height. The Pi uses `"simple": true` in the eye config.
+The trigger requires a valid depth reading. The Pi uses `"simple": true` in the eye config.
 
 ## Run on the Pi
 
@@ -36,6 +36,10 @@ python3 calibrate.py --eye left --cx 64 --cy 78 --r 55 --save # keep them
 ```
 
 If the angry lids slope the wrong way once mounted, swap `inner` for both eyes.
+
+## Live preview
+
+Lucy’s View shows the rendered eye frames below the reaction heading. The preview updates about five times a second and uses the same left and right eye images as the physical displays.
 
 ## Events
 

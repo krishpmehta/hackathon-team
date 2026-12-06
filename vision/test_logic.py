@@ -194,22 +194,20 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_coming_really_close_once_until_stepping_back(self):
-        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.65)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
+        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.95)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
         excited = [t for t, m in self.moods(frames) if m == "excited"]
         self.assertEqual(len(excited), 2)                            # not again while staying close
         self.assertAlmostEqual(excited[0], 1.0, delta=0.01)          # instant
         self.assertAlmostEqual(excited[1], 7.0, delta=0.01)
 
-    def test_proximity_reaches_45_cm_even_without_head_moods(self):
-        frames = steady(3, [person(FULL, dist=0.46)]) + steady(5, [person(STAND, dist=0.45)], start=3.0)
+    def test_proximity_reaches_80_cm_even_without_head_moods(self):
+        frames = steady(3, [person(FULL, dist=0.81)]) + steady(5, [person(STAND, dist=0.80)], start=3.0)
         close = [(t, e) for t, e in run(Logic(), frames) if e["type"] == "close"]
         self.assertEqual(close, [(3.0, {"type": "close", "for_s": 4.0})])
 
-    def test_too_close_to_measure_counts_when_box_fills_picture(self):
+    def test_missing_depth_does_not_trigger_sparkle(self):
         frames = steady(1, [person(STAND, dist=1.0)]) + steady(2, [person(FULL, dist=None)], start=1.0)
-        self.assertIn("excited", [m for _, m in self.moods(frames)])
-        frames = steady(1, [person(STAND, dist=1.0)]) + steady(2, [person(STAND, dist=None)], start=1.0)
-        self.assertNotIn("excited", [m for _, m in self.moods(frames)])   # no distance, but not filling
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def sway(self, period, amplitude, seconds, start=0.0, dist=2.0, drift=0.0):
         """Person box swaying side to side (a triangle wave), optionally drifting sideways."""
@@ -236,7 +234,7 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(self.sway(0.4, 0.03, 4))])
 
     def test_dancing_while_walking_closer_is_not_dancing(self):
-        frames = [(t, [dict(o, dist_m=3.0 - t) for o in objs]) for t, objs in self.sway(0.8, 0.15, 2.5)]
+        frames = [(t, [dict(o, dist_m=3.5 - t) for o in objs]) for t, objs in self.sway(0.8, 0.15, 2.5)]
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_phone_beats_excited(self):

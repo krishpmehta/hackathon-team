@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Trigger the sparkly eyes at a measured 80 cm or closer. Rearm at 95 cm and require a valid depth reading.
+
 - [2026-12-06] · Demo eyes watch and glance, glare when a phone is detected, and sparkle for four seconds inside 45 cm. A step back to 60 cm rearms the close reaction.
 
 - [2026-12-06] · Lucy selects authored booth replies by visitor intent, including a short redirect for unrelated topics. Both the transcript and voice receive the selected line.

@@ -13,6 +13,7 @@ set OWL_HEAD_DIR if head/ is not next to vision/.
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -56,57 +57,114 @@ def sender(dry_run, verbose):
     return lambda event, name: show(event, name, send(event, name))
 
 
-REACTIONS_PAGE = """<!doctype html><meta name=viewport content="width=device-width">
-<title>Owl reactions</title>
+REACTIONS_PAGE = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucy&rsquo;s View</title>
 <style>
-body{margin:0;background:#111;color:#eee;font:15px system-ui;display:flex;flex-wrap:wrap;gap:16px;padding:12px}
-#w{position:relative;flex:0 1 800px}#w img,#w canvas{display:block;width:100%}#w canvas{position:absolute;top:0;left:0}
-#p{flex:1 1 280px}.big{font-size:26px;font-weight:600;margin:4px 0 14px}.row{color:#999;margin-top:10px}
-.mood{display:inline-block;padding:6px 14px;border-radius:8px;font-size:26px;font-weight:600}
-.angry{background:#c62828}.focused{background:#1565c0}.neutral{background:#424242}.excited{background:#ef6c00}
-#log{font:13px ui-monospace,monospace;color:#bbb;white-space:pre;margin-top:6px}
+  :root { --bg: #26272b; --line: #3b3c41; --text: #ffffff; --muted: #9b9ca1; --accent: #e8913a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+         font: 14px/1.5 "Segoe UI", system-ui, Roboto, sans-serif; display: flex; flex-direction: column; }
+  nav { display: flex; align-items: center; gap: 36px; padding: 18px 40px; border-bottom: 1px solid var(--line);
+        font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  nav .logo { font: 700 21px/1 "Century Gothic", Futura, "Avenir Next", "Segoe UI", sans-serif; letter-spacing: .01em; color: var(--text); text-transform: none; }
+  nav .logo span { font-weight: 400; color: var(--muted); }
+  main { flex: 1; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.9fr); gap: 56px;
+         align-items: center; padding: 40px 40px 48px 72px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; padding: 32px 24px; } }
+  h1 { margin: 0; font: 700 64px/1.05 "Century Gothic", Futura, "Avenir Next", "Segoe UI", sans-serif; letter-spacing: -.01em; }
+  #mood { transition: color .3s; }
+  .angry { color: #e5534b; } .watching { color: #ffffff; } .excited { color: #e8913a; }
+  #detail { color: var(--muted); font-size: 15px; margin-top: 14px; }
+  .label { margin: 48px 0 12px; color: var(--accent);
+           font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+  #log { list-style: none; margin: 0; padding: 0; }
+  #log li { padding: 7px 0; color: var(--text); font-size: 14px; }
+  #log li:nth-child(n+3) { color: var(--muted); }
+  #eye-preview { display:block; width:min(100%, 280px); aspect-ratio:280/160; margin:.5rem 0 0; border-radius:12px; background:#1e1e1e; }
+  #eye-preview[hidden] { display:none; }
+  .card { position: relative; }
+  .card img, .card canvas { display: block; width: 100%; }
+  .card canvas { position: absolute; top: 0; left: 0; }
 </style>
-<div id=w><img id=v><canvas id=c></canvas></div>
-<div id=p>
-<div class=row>Owl's eyes</div><div class=big id=eyes>-</div>
-<div class=row>Head mood</div><div id=mood class="mood neutral">-</div>
-<div class=row>Camera sees</div><div class=big id=sees>-</div>
-<div class=row>Phone reaction time</div><div class=big id=lat>-</div>
-<div class=row>Latest reactions</div><div id=log></div>
-<div class=row>yellow = person the owl follows (dot = where it looks), green = other people, red = phone</div>
-</div>
+</head>
+<body>
+<nav><span class="logo">Lucy&rsquo;s <span>View</span></span></nav>
+<main>
+  <section>
+    <h1 id="mood" class="watching">Watching</h1>
+    <img id="eye-preview" alt="Live view of Lucy’s animated eyes" width="280" height="160" hidden>
+  </section>
+  <div class="card"><img id="v" alt=""><canvas id="c"></canvas></div>
+</main>
 <script>
-const v=document.getElementById('v'),c=document.getElementById('c'),g=c.getContext('2d'),$=id=>document.getElementById(id);
-v.src=location.protocol+'//'+location.hostname+':VIEWPORT/stream.mjpg';
-async function tick(){
-  try{
-    const s=await (await fetch('/state')).json();
-    c.width=v.clientWidth;c.height=v.clientHeight;g.clearRect(0,0,c.width,c.height);g.lineWidth=3;g.font='16px system-ui';
-    for(const o of s.objects){
-      const f=s.followed&&o.box.join()==s.followed.join();
-      g.strokeStyle=g.fillStyle=o.label=='phone'?'#ff4d4d':(f?'#ffd600':'#4dff4d');g.lineWidth=f?5:3;
-      const x=o.box[0]*c.width,y=o.box[1]*c.height;g.strokeRect(x,y,(o.box[2]-o.box[0])*c.width,(o.box[3]-o.box[1])*c.height);
-      g.fillText((f?'following  ':'')+o.label+' '+Math.round(o.conf*100)+'%'+(o.dist_m!=null?' '+o.dist_m.toFixed(2)+' m':''),x+4,y+18);
+const v = document.getElementById('v'), c = document.getElementById('c'), g = c.getContext('2d');
+const $ = id => document.getElementById(id);
+v.src = location.protocol + '//' + location.hostname + ':VIEWPORT/stream.mjpg';
+const seen = {};
+function put(id, text) { if (seen[id] !== text) { seen[id] = text; $(id).textContent = text; } }
+function draw(s) {                                   // the original overlay: yellow = followed, green = others, red = phone
+  c.width = v.clientWidth; c.height = v.clientHeight; g.clearRect(0, 0, c.width, c.height);
+  g.lineWidth = 3; g.font = '16px system-ui';
+  for (const o of s.objects) {
+    const f = s.followed && o.box.join() == s.followed.join();
+    g.strokeStyle = g.fillStyle = o.label == 'phone' ? '#ff4d4d' : (f ? '#ffd600' : '#4dff4d'); g.lineWidth = f ? 5 : 3;
+    const x = o.box[0] * c.width, y = o.box[1] * c.height;
+    g.strokeRect(x, y, (o.box[2] - o.box[0]) * c.width, (o.box[3] - o.box[1]) * c.height);
+    g.fillText((f ? 'following  ' : '') + o.label + ' ' + Math.round(o.conf * 100) + '%' + (o.dist_m != null ? '  ' + o.dist_m.toFixed(2) + ' m' : ''), x + 4, y + 18);
+  }
+  if (s.aim && s.present) { g.fillStyle = '#ffd600'; g.beginPath(); g.arc((s.aim[0] + 1) / 2 * c.width, (s.aim[1] + 1) / 2 * c.height, 9, 0, 7); g.fill(); }
+}
+const eyePreview = $('eye-preview');
+let previewUrl;
+async function updateEyes() {
+  try {
+    const response = await fetch('/eyes.jpg', {cache: 'no-store'});
+    if (response.ok) {
+      const url = URL.createObjectURL(await response.blob());
+      eyePreview.src = url;
+      eyePreview.hidden = false;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = url;
+      return;
     }
-    if(s.aim&&s.present){g.fillStyle='#ffd600';g.beginPath();g.arc((s.aim[0]+1)/2*c.width,(s.aim[1]+1)/2*c.height,9,0,7);g.fill();}
-    $('eyes').textContent=s.eyes;$('sees').textContent=s.sees;
-    $('mood').textContent=s.mood||'neutral';$('mood').className='mood '+(s.mood||'neutral');
-    $('lat').textContent=s.latency_ms==null?'-':s.latency_ms+' ms after the phone first appeared';
-    $('log').textContent=s.log.join('\\n');
-  }catch(e){$('eyes').textContent='no connection to track.py'}
-  setTimeout(tick,100);
+  } catch (error) {
+    // Hide the preview while the eye renderer is unavailable.
+  }
+  eyePreview.hidden = true;
+}
+async function tick() {
+  try {
+    const s = await (await fetch('/state', {cache: 'no-store'})).json();
+    draw(s);
+    put('mood', s.mood_label);
+    if ($('mood').className !== s.mood_key) $('mood').className = s.mood_key;
+  } catch (e) {}
+  if (!document.hidden) await updateEyes();
+  setTimeout(tick, 200);
 }
 tick();
-</script>"""
+</script>
+</body>
+</html>"""
+
+MOODS = {"angry": "Angry", "excited": "Excited", "watching": "Watching"}   # the only three moods shown
 
 
 class Reactions:
-    """Serves a page showing what the camera sees and how the owl reacts."""
+    """Serves the live page: Lucy's mood, the last few reactions and the camera."""
     def __init__(self, port, view_port):
-        self.state = {"objects": [], "log": [], "eyes": "-", "sees": "-", "mood": None}
-        self.log = []
+        self.state = {"objects": [], "log": [], "mood_key": "watching", "mood_label": "Watching",
+                      "person": "No", "phone_text": "No"}
+        self.log, self.last = [], {"present": False, "phone": False, "excited": False}
         page = REACTIONS_PAGE.replace("VIEWPORT", str(view_port)).encode()
         owner = self
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        default_socket = Path(runtime) / "owl-eyes.sock" if runtime else Path(f"/tmp/owl-eyes-{os.getuid()}.sock")
+        preview = Path(os.environ.get("OWL_EYES_SOCK", default_socket)).with_suffix(".jpg")
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -114,9 +172,17 @@ class Reactions:
 
             def do_GET(self):
                 if self.path == "/":
-                    body, ctype = page, "text/html"
+                    body, ctype = page, "text/html; charset=utf-8"
                 elif self.path == "/state":
                     body, ctype = json.dumps(owner.state).encode(), "application/json"
+                elif self.path == "/eyes.jpg":
+                    try:
+                        with preview.open("rb") as frame:
+                            if time.time() - os.fstat(frame.fileno()).st_mtime > 2:
+                                return self.send_error(503, "Eye preview is offline")
+                            body, ctype = frame.read(), "image/jpeg"
+                    except OSError:
+                        return self.send_error(503, "Eye preview is offline")
                 else:
                     return self.send_error(404)
                 self.send_response(200)
@@ -129,31 +195,30 @@ class Reactions:
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
 
+    def _add(self, text):
+        self.log = ([[time.strftime("%H:%M"), text]] + self.log)[:5]
+
     def update(self, frame, logic, events):
-        now = time.strftime("%H:%M:%S")
-        for e in events:
-            if e["type"] == "robot_mood" and e["mood"] == "excited":
-                self.log.append(f"{now}  EXCITED ({logic.excited_why}) -> sparkling eyes, head bobs")
-            elif e["type"] == "robot_mood":
-                self.log.append(f"{now}  head mood -> {e['mood']}")
-            elif e["type"] == "person" and not e["present"]:
-                self.log.append(f"{now}  person gone -> eyes idle")
-        if logic.phone_seen and not self.state.get("phone"):
-            self.log.append(f"{now}  PHONE -> eyes squint ({1000 * logic.phone_latency:.0f} ms)")
-        if logic.present and not self.state.get("present"):
-            self.log.append(f"{now}  person -> eyes greet, then follow")
-        self.log = self.log[-12:]
-        labels = [o["label"] for o in frame.get("objects", [])]
-        people, phones = labels.count("person"), labels.count("phone")
+        excited = float(frame["t"]) < logic.excited_until
+        now = {"present": logic.present, "phone": logic.phone_seen, "excited": excited}
+        if now["phone"] and not self.last["phone"]:
+            self._add("Phone seen, angry")
+        if now["excited"] and not self.last["excited"]:
+            self._add("Came close, excited")
+        if now["present"] and not self.last["present"]:
+            self._add("Person seen")
+        if self.last["present"] and not now["present"]:
+            self._add("Person left")
+        self.last = now
+        key = "angry" if now["phone"] else "excited" if excited else "watching"
+        followed = next((o for o in frame.get("objects", []) if o["box"] == logic.followed), None)
+        dist = followed.get("dist_m") if followed else None
         self.state = {
-            "objects": frame.get("objects", []), "followed": logic.followed, "aim": logic.aim,
-            "present": logic.present, "phone": logic.phone_seen, "mood": logic.mood,
-            "eyes": "squinting at the phone" if logic.phone_seen else
-                    f"excited: wide, sparkling ({logic.excited_why})" if logic.mood == "excited" else
-                    "watching you" if logic.present else "idle (blinking, looking around)",
-            "sees": f"{people} {'person' if people == 1 else 'people'}, {phones} phone{'' if phones == 1 else 's'}",
-            "latency_ms": None if logic.phone_latency is None else round(1000 * logic.phone_latency),
-            "log": list(reversed(self.log)),
+            "objects": frame.get("objects", []), "followed": logic.followed, "aim": logic.aim, "present": logic.present,
+            "mood_key": key, "mood_label": MOODS[key],
+            "person": ("Yes" + (f", {dist:.1f} m" if dist is not None else "")) if logic.present else "No",
+            "phone_text": "Yes" if logic.phone_seen else "No", "log": self.log,
+            "latency_ms": None if logic.phone_latency is None else round(1000 * logic.phone_latency),  # debugging
         }
 
 

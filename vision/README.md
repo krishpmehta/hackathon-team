@@ -66,7 +66,7 @@ received 148 colour frames in 5 s (29.6 fps)
 
 `logic.py` selects a person, aims near their face, and confirms phones using confidence thresholds and short detection history. A phone must appear within an expanded person box under the default `hand` rule. The alternative `any` rule accepts phones anywhere.
 
-The tracker sends a four-second sparkle event to the eyes at 45 cm or closer. The event rearms at 60 cm. If depth is unavailable, a person filling at least 85% of the image width and 90% of its height also triggers it. A detected phone takes priority.
+The tracker sends a four-second sparkle event to the eyes at 80 cm or closer. The event rearms at 95 cm. The trigger requires a valid depth reading. A detected phone takes priority.
 
 Replay the included recordings from the repository root without a camera.
 
