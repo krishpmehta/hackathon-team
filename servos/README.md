@@ -28,7 +28,7 @@ Every move is streamed to the servos at 100 Hz along a curve, so speed and accel
 | Spring | Critically damped spring (ω 7 rad/s) | Neck in `idle`: following a person and easing back to centre |
 | Shudder | Decaying sine | Trembling wings at the top of the angry flap |
 
-`TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. A move that would exceed `WING_VMAX` or `NECK_VMAX` (300°/s, about the servos' top speed at 7.4 V) is stretched in time, so full-range wing sweeps run at the servos' top speed. Wing gestures use the full range, 5° to 26°.
+`TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. `WING_SPEED` (1.5) makes every wing move another 50 % faster; `sad` keeps 1.0. A move that would exceed `WING_VMAX` (450°/s) or `NECK_VMAX` (300°/s) is stretched in time. 450°/s is 1.5 × the ~300°/s the servos manage at 7.4 V, so full-range flaps ask for more than the servos may deliver: if a flap falls short of the top, lower `WING_VMAX` again. Wing gestures use the full range, 5° to 26°.
 
 There are four states:
 
@@ -102,3 +102,14 @@ python Servos.py --port /dev/ttyACM0    # Pi: listens to MQTT on localhost
 ```
 
 Test over MQTT: `mosquitto_pub -t robot/mood -m angry -r` and `mosquitto_pub -t robot/target -m '{"x":0.4}'`.
+
+## Zero position
+
+Set by hand before every test session. Every angle in the code counts from this pose.
+
+1. `systemctl --user stop owl-servos` (servos rest, then go limp)
+2. Put the owl in its zero pose by hand: wings at 0° (5° below their rest), head straight ahead.
+3. `cd ~/owl-servos && venv/bin/python Servos.py --set-zero --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94081845-if00`
+4. `systemctl --user start owl-servos`
+
+The zero is saved to `~/.config/owl-servos/zero.json` and stays until the next `--set-zero`. With no file, the servo midpoint (2048) is zero. `--set-zero` refuses a pose that leaves a servo no room for its range (wings 5–26°, neck ±45°) and saves nothing if a servo does not answer.

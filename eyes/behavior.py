@@ -53,7 +53,8 @@ PHONE_STALE_S = 1.5
 PERSON_STALE_S = 2.0
 GREET_S = 1.0
 REGREET_S = 20.0
-TRACK_GAIN = 0.5          # eyes add a small share of the person offset; the neck does the rest
+TRACK_GAIN = 1.4          # gaze units per unit of person offset: the eyes point at the person, and as
+                          # the neck turns toward them the offset (camera on the head) shrinks back to 0
 VOICE_TTL = {"listening": 62.0, "thinking": 120.0, "speaking": 20.0}
 BLINK_S = 0.18
 SLOW_BLINK_S = 0.6
@@ -167,22 +168,29 @@ class Behavior:
         if now < self.drive_until:
             mood, gx, gy = self.drive
             return "drive " + mood, _with(DRIVE_POSES[mood], gx=gx, gy=gy)
+        # Every pose below keeps its expression but looks at the person, if one is seen.
         if now < self.pat_until:
-            return "happy", POSES["happy"]
+            return "happy", self._at_person(now, POSES["happy"])
         if now < self.phone_until:
-            return "angry", POSES["angry"]                 # direct stare: gaze centred
+            return "angry", self._at_person(now, POSES["angry"])    # direct stare at the person
         if self.voice:
             if self.voice[0] == "speaking" and self.mood:
-                return "speaking " + self.mood[0], MOOD_POSES[self.mood[0]]
-            return self.voice[0], POSES[self.voice[0]]
+                return "speaking " + self.mood[0], self._at_person(now, MOOD_POSES[self.mood[0]])
+            return self.voice[0], self._at_person(now, POSES[self.voice[0]])
         if self.mood:
-            return "after " + self.mood[0], MOOD_POSES[self.mood[0]]
+            return "after " + self.mood[0], self._at_person(now, MOOD_POSES[self.mood[0]])
         if now < self.person_until:
-            gx, gy = self.person
-            base = POSES["greet" if now < self.greet_until else "attentive"]
-            return ("greet" if now < self.greet_until else "tracking",
-                    _with(base, gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy))
+            greeting = now < self.greet_until
+            return ("greet" if greeting else "tracking",
+                    self._at_person(now, POSES["greet" if greeting else "attentive"]))
         return "idle", POSES["idle"]
+
+    def _at_person(self, now, pose):
+        """The same pose, gazing at the person while one is seen (else unchanged)."""
+        if now >= self.person_until:
+            return pose
+        gx, gy = self.person
+        return _with(pose, gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
 
     def _with_glance(self, now, mode, target):
         """Overlay a short sideways look on the current active expression."""
@@ -190,7 +198,7 @@ class Behavior:
             glance_allowed = mode == "idle"
         else:
             glance_allowed = (mode not in ("idle", "angry", "drive angry")
-                              and now >= self.phone_until)
+                              and now >= self.phone_until and now >= self.person_until)
         if not glance_allowed:
             self.glance = self.next_glance = None
             return target

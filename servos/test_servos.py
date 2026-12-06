@@ -99,15 +99,15 @@ class RecordingBus:
     def __init__(self):
         self.log = []                                  # (time, wing deg, neck deg)
         self.packets = []
-        self.positions = {sid: Servos.MID for sid in (Servos.LEFT_WING, Servos.RIGHT_WING, Servos.NECK)}
+        self.positions = dict(Servos.ZERO)
 
     def write(self, positions, speed, acc):
         self.packets.append((dict(positions), speed, acc))
         self.positions.update(positions)
         positions = self.positions
-        wing = (positions[Servos.LEFT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
-        right = Servos.RIGHT_WING_DIR * (positions[Servos.RIGHT_WING] - Servos.MID) / Servos.STEPS_PER_DEG
-        neck = Servos.NECK_DIR * (positions[Servos.NECK] - Servos.MID) / Servos.STEPS_PER_DEG
+        wing = (positions[Servos.LEFT_WING] - Servos.ZERO[Servos.LEFT_WING]) / Servos.STEPS_PER_DEG
+        right = Servos.RIGHT_WING_DIR * (positions[Servos.RIGHT_WING] - Servos.ZERO[Servos.RIGHT_WING]) / Servos.STEPS_PER_DEG
+        neck = Servos.NECK_DIR * (positions[Servos.NECK] - Servos.ZERO[Servos.NECK]) / Servos.STEPS_PER_DEG
         assert abs(wing - right) < 0.2, "wings out of step"
         self.log.append((time.monotonic(), wing, neck))
 
@@ -244,7 +244,7 @@ class Motion(unittest.TestCase):
                 player.idle(player.version)
 
         angles = [p[Servos.NECK] for p, _, _ in bus.packets if Servos.NECK in p]
-        angles = [(p - Servos.MID) / (Servos.NECK_DIR * Servos.STEPS_PER_DEG) for p in angles]
+        angles = [(p - Servos.ZERO[Servos.NECK]) / (Servos.NECK_DIR * Servos.STEPS_PER_DEG) for p in angles]
         self.assertAlmostEqual(angles[599], 45, places=1)
         self.assertAlmostEqual(angles[1599], -45, places=1)
         self.assertAlmostEqual(angles[1789], angles[1599], places=2)
@@ -294,6 +294,15 @@ class Motion(unittest.TestCase):
         self.assertGreaterEqual(p.stretch(0.01, Servos.smooth, d_wing=21.0),    # big ones: the servos' top speed
                                 Servos.PEAK[Servos.smooth] * 21 / Servos.WING_VMAX - 1e-9)
 
+    def test_wings_half_as_fast_again(self):
+        self.assertEqual(Servos.WING_SPEED, 1.5)
+        p = Servos.MoodPlayer(RecordingBus())
+        self.assertAlmostEqual(p.stretch(0.3, Servos.smooth, d_wing=1.0), 0.1)  # 0.3 s x TEMPO / 1.5
+        self.assertAlmostEqual(p.stretch(0.3, Servos.smooth, d_neck=1.0), 0.15) # neck alone unchanged
+        big = p.stretch(0.01, Servos.smooth, d_wing=21.0)                     # full flap: speed cap
+        self.assertAlmostEqual(big, Servos.PEAK[Servos.smooth] * 21 / 450, places=4)
+        self.assertLess(big, Servos.PEAK[Servos.smooth] * 21 / 300 / 1.49)    # 1.5 x the old 300 deg/s cap
+
     def test_speed_is_not_a_trapezoid(self):
         """Acceleration varies within a move: no long stretch of constant speed change."""
         log = self.play("happy", 1.8)
@@ -301,6 +310,38 @@ class Motion(unittest.TestCase):
         acc = [(b - a) for a, b in zip(v, v[1:])]
         changes = sum(1 for a, b in zip(acc, acc[1:]) if abs(b - a) > 1.0)
         self.assertGreater(changes, len(acc) // 3)
+
+
+class Zero(unittest.TestCase):
+    def setUp(self):
+        self.saved = dict(Servos.ZERO)
+        self.path = os.path.join(tempfile.mkdtemp(), "zero.json")
+
+    def tearDown(self):
+        Servos.ZERO.clear()
+        Servos.ZERO.update(self.saved)
+
+    def test_angles_count_from_the_saved_zero(self):
+        with open(self.path, "w") as f:
+            json.dump({"2": 1900, "3": 2200, "4": 2300}, f)
+        self.assertTrue(Servos.load_zero(self.path))
+        self.assertEqual(Servos.neck_pos(0)[Servos.NECK], 2200)
+        w = Servos.wing_pos(10)
+        self.assertAlmostEqual(w[Servos.LEFT_WING], 1900 + 10 * Servos.STEPS_PER_DEG)
+        self.assertAlmostEqual(w[Servos.RIGHT_WING], 2300 - 10 * Servos.STEPS_PER_DEG)
+
+    def test_no_file_keeps_the_midpoint(self):
+        self.assertFalse(Servos.load_zero(self.path))
+        self.assertEqual(Servos.ZERO, {2: Servos.MID, 3: Servos.MID, 4: Servos.MID})
+
+    def test_zero_with_no_room_is_refused(self):
+        self.assertTrue(Servos.zero_problems({2: 4090, 3: 2048, 4: 2048}))    # wing would pass 4095
+        self.assertTrue(Servos.zero_problems({2: 2048, 3: 100, 4: 2048}))     # neck would pass 0
+        self.assertFalse(Servos.zero_problems({2: 2048, 3: 2048, 4: 2048}))
+        with open(self.path, "w") as f:
+            json.dump({"2": 4090, "3": 2048, "4": 2048}, f)
+        with self.assertRaises(SystemExit):
+            Servos.load_zero(self.path)
 
 
 class FaceSocket(unittest.TestCase):

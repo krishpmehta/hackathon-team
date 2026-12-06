@@ -1,6 +1,17 @@
-# Lucy the Owl
+# Lucy
 
 Lucy is a Raspberry Pi 5 owl robot with animated amber eyes, an OAK-D Lite camera, spoken conversation, and servo-driven wings and neck. The eyes follow people and glance around, glare at phones, and widen with sparkles when someone comes close. Five curved eyelashes on each eye give Lucy her current look.
+
+## Hackathon submission
+
+| | |
+|---|---|
+| **Team name** | Lucy |
+| **Track** | Personal Companion |
+| **Team members** | Tamanna Choudhry, Krish Mehta, Ishan Diwani, Mayas Jain |
+| **Demo video** | [Watch on YouTube](https://youtu.be/B_fTiL7LZuc) (unlisted, 1:23) |
+
+The demo shows the human POV, human tracking, and Lucy's reactions (Watching, Angry when a phone is seen, Excited when someone comes within 80 cm).
 
 ## What works
 
