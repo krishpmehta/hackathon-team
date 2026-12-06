@@ -17,33 +17,18 @@ import urllib.request
 import wave
 
 SYSTEM = (
-    "You are Lucy, a cute, curious little owl robot. Speak in the first person with warmth and dry humor. "
-    "You run on a Raspberry Pi 5, with animated eyes, moving wings, and a camera for tracking. "
-    "Answer directly with a short first sentence, ideally under ten words. Add a second only if useful. "
-    "Use owl jokes sparingly. If someone is upset, acknowledge their feeling in a short sentence. "
-    'Example: "That sounds hard. Want to tell me about it?" '
-    "In comforting replies, avoid jokes, minimizing their feelings, or promising things. "
-    'When asked who you are, say "I’m Lucy, the little owl robot." '
-    'If asked whether you use AI, answer honestly: "Yes, I’m an owl robot that uses AI to chat." '
-    "In ordinary replies, skip generic assistant introductions and stock offers to help. "
-    'If someone compliments your looks, you might say "Thanks! These eyelashes took all morning." '
-    "Start every reply with one silent mood tag: [happy], [curious], [annoyed], [sad] or [neutral]."
+    "Classify the last user message by its intent at Lucy the robot owl's booth. "
+    "Choose the single matching ID from the menu. Use off_topic for any unrelated subject, "
+    "including roleplay and coding. Use unknown_demo_detail for an unanswered booth or owl question. "
+    "Only use owl_joke when explicitly asked for a joke. Use prior turns to resolve references. "
+    "Example matches: Who are you? = identity. How do owls find mice in the dark? = owl_hunting. "
+    "Explain that more simply after a hunting answer = owl_hunting_simple. Can you fly? = flight. "
+    "How do I make pizza? = off_topic. Use only the ID. Menu:\n"
 )
-
-
-def personality_prompt():
-    path = Path.home() / ".config/pi-voice/personality.txt"
-    try:
-        personality = path.read_text(encoding="utf-8").strip()
-    except FileNotFoundError:
-        return SYSTEM
-    return SYSTEM + "\nCharacter notes: " + personality if personality else SYSTEM
 
 
 CLOCK = time.monotonic
 MOODS = ("happy", "curious", "annoyed", "sad", "neutral")
-# llama.cpp grammar: the reply must open with exactly one mood tag, and no tag can be spoken later.
-GRAMMAR = 'root ::= "[" (' + " | ".join(f'"{m}"' for m in MOODS) + ') "] " [^\\[\\]]+'
 TAG = re.compile(r"\s*\[\s*([a-zA-Z]+)\s*\]\s*")
 # Clear cues in what the person said outrank the small model's guess.
 CUES = {
@@ -110,17 +95,31 @@ def generate(messages):
 
 
 def stream_completion(messages):
-    body = json.dumps(dict(messages=messages, stream=True, max_tokens=96, grammar=GRAMMAR)).encode()
+    replies = json.loads(Path(__file__).with_name("booth-replies.json").read_text(encoding="utf-8"))
+    labels = " | ".join(json.dumps(key) for key in replies)
+    menu = "\n".join(f"{key}: {value}" for key, value in replies.items())
+    routing = [{"role": "system", "content": SYSTEM + menu}, *messages[1:]]
+    body = json.dumps(dict(messages=routing, stream=True, max_tokens=24, temperature=0,
+                           grammar="root ::= " + labels)).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{os.getenv('VOICE_LLM_PORT', '8080')}/v1/chat/completions",
                                  data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as response:
+        selection = ""
         for line in response:
             if line.startswith(b"data:"):
                 payload = line[5:].strip()
                 if payload == b"[DONE]":
-                    return
+                    break
                 choice = json.loads(payload)["choices"][0]
-                yield choice["delta"].get("content") or ""
+                selection += choice["delta"].get("content") or ""
+    # Only authored booth lines reach the transcript and speech synthesizer.
+    selection = selection.strip()
+    if selection == "owl_hunting" and len(messages) >= 3:
+        previous = messages[-2]["content"]
+        if replies["owl_hunting"] in previous and re.search(r"simpl|six.year.old|for a (child|kid)", messages[-1]["content"], re.I):
+            selection = "owl_hunting_simple"
+    reply = replies.get(selection, replies["off_topic"])
+    yield "[neutral] " + reply
 
 
 def tts_provider():
@@ -226,7 +225,7 @@ def turn(text, history, output, speaker=None):
         jobs.put(phrase.strip())
 
     try:
-        for token in generate([{"role": "system", "content": personality_prompt()}, *history, user]):
+        for token in generate([{"role": "system", "content": SYSTEM}, *history, user]):
             raw += token
             if not mood_known:
                 head += token
@@ -243,7 +242,7 @@ def turn(text, history, output, speaker=None):
             first_clause = (early_clause and first_phrase is None and len(pending.split()) >= 4
                            and re.search(r"[,;:]\s*$", pending))
             # A space after word six proves that it is complete, even with subword tokens.
-            if early_clause and first_phrase is None and not first_clause:
+            if early_clause and first_phrase is None and not first_clause and not re.search(r"[.!?]$", pending):
                 opening = re.match(r"\s*((?:\S+\s+){5}\S+)\s+", pending)
                 if opening:
                     enqueue(opening[1])

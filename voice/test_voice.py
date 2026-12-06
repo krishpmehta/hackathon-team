@@ -32,6 +32,17 @@ class ConversationTests(unittest.TestCase):
             self.assertEqual(list(robot.generate(messages)), ["ok"])
         self.assertEqual(ask.call_args.args[0], [messages[0], messages[-1]])
 
+    def test_only_approved_replies_are_spoken(self):
+        import json
+        messages = [{"role": "system", "content": "Lucy"}, {"role": "user", "content": "hello"}]
+        for output, expected in [("identity", "I'm Lucy"), ("invented speech", "outside my little patch")]:
+            payload = json.dumps({"choices": [{"delta": {"content": output}}]})
+            stream = io.BytesIO(("data: " + payload + "\n" + "data: [DONE]\n").encode())
+            with patch.object(robot.urllib.request, "urlopen", return_value=stream):
+                reply = "".join(robot.stream_completion(messages))
+            self.assertIn(expected, reply)
+            self.assertNotIn("invented speech", reply)
+
     def test_silence(self):
         self.assertFalse(robot.has_audio(clip(0)))
         self.assertTrue(robot.has_audio(clip(400)))

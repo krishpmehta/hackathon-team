@@ -33,3 +33,7 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Refresh Lucy’s phone dashboard with a live mic meter and pause-to-send · voice · main
 - [x] Stage Piper and compare local Qwen and Llama 3B on the demo Pi · voice · main
 - [x] Stream spoken replies on the live QR demo from the opening phrase and retain replay · voice · main
+- [x] Write and activate Lucy’s booth character notes on the Pi · voice · main
+- [x] Restrict spoken booth replies and camera greetings to the Lucy demo topics · voice · main
+- [x] Deploy the light Talk to Lucy page with one-tap recording, pause-to-send, and automatic reply playback · voice · main
+- [x] Apply KIT branding and Lucy’s rendered robot eyes to the live phone page · voice · main

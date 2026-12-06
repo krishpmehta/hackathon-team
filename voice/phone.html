@@ -3,224 +3,206 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#141714">
+<meta name="theme-color" content="#f6f8fc">
 <title>Talk to Lucy</title>
 <style>
 :root {
-  color-scheme: dark;
-  --background: #141714;
-  --panel: #232823;
-  --edge: #444a3e;
-  --text: #fff4e5;
-  --muted: #c0c6b7;
-  --accent: #ffc476;
-  --accent-ink: #2b170d;
-  --error: #ffb89f;
-  font: 1rem/1.5 system-ui, sans-serif;
+  color-scheme: light;
+  font: 1rem/1.5 "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ink: #17213a; --muted: #536078; --kit-green: #009682; --action: #007565; --line: #d3dae7;
 }
 * { box-sizing: border-box; }
-body {
-  min-height: 100svh;
-  margin: 0;
-  color: var(--text);
-  background: radial-gradient(ellipse at top, #273028 0, var(--background) 32rem);
+[hidden] { display:none !important; }
+body { margin:0; color:var(--ink); background:#f6f8fc; }
+main { max-width:42rem; margin:auto; padding:max(1.4rem,env(safe-area-inset-top)) max(1.1rem,env(safe-area-inset-right)) max(2rem,env(safe-area-inset-bottom)) max(1.1rem,env(safe-area-inset-left)); }
+h1,h2,p { margin:0; }
+header { display:flex; align-items:center; gap:.6rem; padding-bottom:1rem; border-bottom:1px solid var(--line); font-weight:750; }
+.kit-logo { display:block; width:6.25rem; height:auto; flex:none; }
+header { gap:1.15rem; }
+.header-name { border-left:1px solid var(--line); padding-left:1.15rem; }
+input,button { font:inherit; }
+button { min-height:2.9rem; cursor:pointer; font-weight:680; border:0; border-radius:1rem; }
+button:disabled { cursor:default; }
+:focus-visible { outline:3px solid var(--action); outline-offset:4px; }
+.pairing { display:grid; gap:.3rem; margin-top:1rem; }
+label { font-weight:650; }
+input { min-width:0; width:100%; min-height:3rem; border:1px solid var(--line); background:white; color:var(--ink); border-radius:1rem; padding:.7rem 1rem; }
+input::placeholder { color:#606c82; }
+input[aria-invalid=true] { border-color:#af344c; }
+.voice { display:grid; justify-items:center; gap:.55rem; padding:clamp(1.4rem,5vh,3rem) 0 1.5rem; text-align:center; }
+.portrait {
+  display:grid;
+  place-items:center;
+  width:clamp(9rem,25vh,13rem);
+  aspect-ratio:1;
+  border-radius:50%;
+  background:#e1f3ee;
+  margin:0 0 .45rem;
 }
-main {
-  max-width: 39rem;
-  margin-inline: auto;
-  padding: max(1.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
-    max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+.lucy-mascot {
+  position:relative;
+  width:74%;
+  height:76%;
 }
-h1, h2, p { margin: 0; }
-header {
-  display: flex;
-  align-items: center;
-  gap: .85rem;
-  margin-block-end: 1.25rem;
+.owl-body {
+  position:absolute;
+  inset:11% 8% 10%;
+  background:#098674;
+  border-radius:42% 42% 46% 46%;
+  box-shadow:inset 0 -.5rem #006b5d;
 }
-.owl {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  isolation: isolate;
-  width: 10.5rem;
-  height: 7rem;
-  margin: .4rem auto;
-  border-radius: 48% 48% 52% 52%;
-  background: linear-gradient(165deg, #777e63, #464e3c 55%, #353d31);
-  box-shadow: inset 0 -4px 0 #161c1640;
+.owl-body::before, .owl-body::after {
+  content:"";
+  position:absolute;
+  top:-8%;
+  width:32%;
+  height:30%;
+  background:#098674;
+  clip-path:polygon(5% 0, 100% 65%, 0 100%);
 }
-.owl::before, .owl::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: -.35rem;
-  width: 40%;
-  height: 55%;
-  background: #666f56;
-  clip-path: polygon(0 0, 100% 48%, 20% 100%);
+.owl-body::before { left:3%; }
+.owl-body::after { right:3%; transform:scaleX(-1); }
+.owl-wing {
+  position:absolute;
+  top:49%;
+  width:24%;
+  height:32%;
+  border-radius:65% 35% 64% 38%;
+  background:#007464;
 }
-.owl::before { left: 0; }
-.owl::after { right: 0; transform: scaleX(-1); }
-.owl i {
-  width: 42%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 42% 38%, #fff8df 0 6%, transparent 7%),
-    radial-gradient(circle, #211e16 0 25%, #f6bd63 27% 44%, #bf924e 46% 49%, #ece0b9 51%, #a9ac8e 73%);
+.owl-wing.left { left:2%; transform:rotate(22deg); }
+.owl-wing.right { right:2%; transform:rotate(-22deg) scaleX(-1); }
+.owl-face {
+  position:absolute;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:3%;
+  inset:23% 14% 34%;
+  border-radius:39% 39% 48% 48%;
+  background:#c9ef9d;
 }
-.owl b {
-  position: absolute;
-  top: 54%;
-  width: 12%;
-  height: 23%;
-  background: #e2a853;
-  clip-path: polygon(0 10%, 50% 0, 100% 10%, 50% 100%);
+.owl-eye {
+  width:40%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(circle at 43% 38%, white 0 7%, transparent 8%),
+    radial-gradient(circle, #152e28 0 31%, #edae39 33% 48%, #fff8df 50%);
 }
-[data-state="processing"] .owl i { transform: scaleY(.78); }
-[data-state="speaking"] .owl b { animation: chirp .4s ease-in-out infinite alternate; }
-@keyframes chirp { to { transform: scaleY(.6); } }
-h1 {
-  font: 500 clamp(2rem, 7vw, 3rem)/1.1 Georgia, serif;
-  font-weight: 680;
-  letter-spacing: -.06em;
-  line-height: 1.05;
+.owl-beak {
+  position:absolute;
+  top:56%;
+  left:44%;
+  width:12%;
+  height:11%;
+  background:#ffbe4c;
+  clip-path:polygon(50% 0, 100% 31%, 50% 100%, 0 31%);
 }
-header p { color: var(--muted); margin-block-start: .25rem; }
-label { font-size: .875rem; font-weight: 640; }
-input, button { font: inherit; }
-input {
-  width: 100%;
-  min-width: 0;
-  min-height: 3rem;
-  padding: .65rem .85rem;
-  color: var(--text);
-  background: #202520;
-  border: 1px solid #686f5f;
-  border-radius: .75rem;
+.owl-feet {
+  position:absolute;
+  bottom:7%;
+  left:32%;
+  width:36%;
+  height:9%;
+  display:flex;
+  justify-content:space-between;
 }
-input::placeholder { color: #d5b79e; }
-input[aria-invalid="true"] { border-color: var(--error); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-button {
-  min-height: 3rem;
-  padding: .65rem 1rem;
-  border: 1px solid transparent;
-  border-radius: .75rem;
-  color: var(--accent-ink);
-  background: var(--accent);
-  font-weight: 720;
-  cursor: pointer;
-  transition: background-color .18s ease, transform .18s ease;
+.owl-feet::before, .owl-feet::after {
+  content:"";
+  width:43%;
+  border-radius:.45rem;
+  background:#eca735;
 }
-button:disabled { opacity: .58; cursor: default; }
-button:not(:disabled):hover { background: #ffda9f; }
-button:not(:disabled):active { transform: scale(.97); }
-.pairing[hidden] { display: none; }
-.pairing { display: grid; gap: .35rem; margin-block-end: 1rem; }
-.voice {
-  display: grid;
-  justify-items: center;
-  gap: .85rem;
-  padding: clamp(1.25rem, 4vw, 2rem) 1rem;
-  border: 1px solid var(--edge);
-  border-radius: 1.25rem;
-  background: radial-gradient(ellipse at 50% 20%, #414b38, #252e24 58%, #222820);
-  text-align: center;
-}
-.wave {
-  display: flex;
-  gap: clamp(.3rem, 1.6vw, .55rem);
-  align-items: center;
-  justify-content: center;
-  height: 1.15rem;
-  color: #a4ae95;
-  transition: color .25s ease;
-}
-.wave span {
-  display: block;
-  width: clamp(.29rem, 1.55vw, .5rem);
-  height: var(--height);
-  background: currentColor;
-  border-radius: 1rem;
-}
-.wave span:nth-child(1), .wave span:nth-child(9) { --height: 20%; --delay: -.44s; }
-.wave span:nth-child(2), .wave span:nth-child(8) { --height: 37%; --delay: -.18s; }
-.wave span:nth-child(3), .wave span:nth-child(7) { --height: 63%; --delay: -.65s; }
-.wave span:nth-child(4), .wave span:nth-child(6) { --height: 83%; --delay: -.33s; }
-.wave span:nth-child(5) { --height: 100%; --delay: -.08s; }
-[data-state="listening"] .wave, [data-state="speaking"] .wave { color: var(--accent); }
-[data-state="listening"] .wave span { transform: scaleY(var(--mic-level, .15)); }
-[data-state="speaking"] .wave span { animation: waveform .62s var(--delay) ease-in-out infinite alternate; }
-[data-state="processing"] .wave span, [data-state="preparing"] .wave span {
-  animation: waiting 1.2s var(--delay) ease-in-out infinite alternate;
-}
-@keyframes waveform { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
-@keyframes waiting { from { opacity: .38; } to { opacity: 1; } }
-#status { min-height: 1.5rem; color: var(--muted); overflow-wrap: anywhere; }
-[data-state="error"] #status, [data-state="notice"] #status { color: var(--error); }
-#play-reply, #retry, #discard, #send {
-  background: #343b31;
-  color: var(--text);
-  border-color: #686f5f;
-}
-#play-reply:hover, #retry:hover, #discard:hover, #send:not(:disabled):hover {
-  background: #583926;
-}
-#talk { border-radius: 2rem; width: 100%; max-width: 22rem; min-height: 3.25rem; }
-[data-state="listening"] #talk { color: #3a1c13; background: var(--error); }
-.composer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: .5rem;
-  margin-block: 1rem 1.35rem;
-}
-.conversation {
-  border-block-start: 1px solid var(--edge);
-  padding-block-start: 1rem;
-}
-h2 { font-size: 1rem; font-weight: 680; }
-.empty { margin-block-start: .5rem; color: var(--muted); }
-.messages { display: grid; gap: .65rem; max-height: 24rem; overflow: auto; }
-.messages:not(:empty) { margin-block-start: .65rem; padding: 2px; }
-.message {
-  max-width: 91%;
-  padding: .65rem .85rem;
-  border: 1px solid var(--edge);
-  border-radius: .75rem;
-  background: var(--panel);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.message.user { justify-self: end; background: #333e31; }
-.message.pi { justify-self: start; }
-.message strong { display: block; font-size: .8125rem; color: var(--accent); }
-details { margin-block-start: .8rem; color: var(--muted); font-size: .875rem; }
-summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
-  white-space: nowrap;
-}
-@media (min-width: 35rem) { main { padding-block-start: max(3rem, env(safe-area-inset-top)); } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  button:not(:disabled):active { transform: none; }
-}
+[data-state=listening] .portrait { box-shadow:0 0 0 calc(.15rem + .55rem * var(--mic-level,.15)) #74cec0; }
+[data-state=processing] .portrait { outline:2px solid #9edacd; }
+[data-state=speaking] .portrait { outline:3px solid var(--kit-green); }
+h1 { font-size:clamp(2rem,7vw,3rem); line-height:1.12; letter-spacing:-.055em; }
+#status { color:var(--muted); min-height:1.5rem; overflow-wrap:anywhere; }
+[data-state=error] #status,[data-state=notice] #status { color:#962742; }
+#talk { display:inline-flex; align-items:center; justify-content:center; gap:.65rem; min-width:11rem; min-height:3.4rem; margin-top:.5rem; padding:.65rem 1.4rem; border-radius:4rem; background:var(--action); color:white; }
+#talk:not(:disabled):hover { background:#005e52; }
+#talk:disabled { background:#e5e9f4; color:#404c67; }
+.mic { position:relative; width:.94rem; height:.85rem; border:2px solid currentColor; border-top:0; border-radius:0 0 .6rem .6rem; }
+.mic::before,.mic::after { content:""; position:absolute; left:50%; transform:translateX(-50%); background:currentColor; }
+.mic::before { top:-.28rem; width:.44rem; height:.84rem; border-radius:.4rem; }
+.mic::after { top:.75rem; width:2px; height:.28rem; }
+#talk:disabled .mic { display:none; }
+[data-state=listening] .mic { width:.7rem; height:.7rem; border:0; border-radius:2px; background:currentColor; }
+[data-state=listening] .mic::before,[data-state=listening] .mic::after { display:none; }
+#retry,#discard { background:white; border:1px solid var(--line); padding:.4rem 1rem; color:var(--ink); }
+.composer { display:flex; align-items:center; gap:.4rem; padding:.3rem; border:1px solid var(--line); border-radius:1.2rem; background:white; }
+.composer input { border:0; background:transparent; min-height:2.8rem; }
+#send { flex:none; background:#e1f3ee; color:#005e52; padding:.4rem 1rem; }
+#send:disabled { color:#616b7b; background:#f1f3f7; }
+.conversation { margin-top:1.6rem; }
+h2 { font-size:1.05rem; letter-spacing:-.02em; }
+.empty { margin-top:.3rem; color:var(--muted); }
+.messages { display:grid; gap:.8rem; max-height:26rem; overflow:auto; }
+.messages:not(:empty) { padding:.75rem .1rem; }
+.message { padding:.75rem 1rem; border-radius:1.1rem; max-width:90%; background:white; border:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; }
+.message.user { justify-self:end; background:#e1f3ee; border-color:transparent; }
+.message.pi { justify-self:start; }
+.message strong { display:block; font-size:.8rem; color:var(--action); }
+details { margin-top:.5rem; font-size:.85rem; color:var(--muted); }
+summary { min-height:2.75rem; align-content:center; cursor:pointer; }
+.visually-hidden { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; } [data-state=listening] .portrait { box-shadow:0 0 0 .3rem #74cec0; } }
 </style>
 </head>
 <body>
 <main id="app" data-state="ready">
   <header>
-    <div>
-      <h1>Lucy the Owl</h1>
-      <p>What would you like to ask me?</p>
-    </div>
+    <svg class="kit-logo" role="img" aria-labelledby="kit-logo-alt-title" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:svg="http://www.w3.org/2000/svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 262.42667 118.96" height="118.96" width="262.42667" xml:space="preserve" id="svg2" version="1.1">
+    <title id="kit-logo-alt-title">KIT - Karlsruhe Institute of Technology</title>
+
+    <defs id="defs6" />
+    <g transform="matrix(1.3333333,0,0,-1.3333333,0,118.96)" id="g10">
+        <g transform="scale(0.1)" id="g12">
+            <path id="path14" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="M 1223.53,190.918 H 1009.7 L 755.531,463.789 V 620.031 L 1001.77,892.188 H 1222.1 L 938.406,539.391 1223.53,190.918 Z m 224.64,0 h -192.24 v 700.551 h 192.24 V 190.918 Z m 509.05,700.551 h -462.97 v -157.68 h 135.37 V 190.195 h 192.23 v 543.594 h 135.37 v 157.68 0" />
+            <path id="path16" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="m 709.449,190.918 v 0 0 0 0" />
+            <path id="path18" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="m 709.449,190.918 v 0 0 0 0" />
+            <path id="path20" style="fill:#009682;fill-opacity:1;fill-rule:evenodd;stroke:none" d="M 161.527,635.148 C 124.809,590.508 93.1289,541.547 68.6484,488.988 L 709.449,190.918 161.527,635.148 v 0" />
+            <path id="path22" style="fill:#009682;fill-opacity:1;fill-rule:evenodd;stroke:none" d="M 709.449,190.918 410.648,826.672 C 357.367,802.188 308.406,771.949 263.77,735.949 L 709.449,190.918 v 0 0" />
+            <path id="path24" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="m 709.449,190.918 0.723,700.551 c -2.164,0 -3.602,0 -5.762,0 -56.883,0 -112.32,-7.199 -165.601,-20.16 l 170.64,-680.391 v 0 0" />
+            <path id="path26" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="m 709.449,190.918 v 0 0 0 0 0" />
+            <path id="path28" style="fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:none" d="m 709.449,190.918 v 0 0 0 0 0" />
+            <path id="path30" style="fill:#009682;fill-opacity:1;fill-rule:evenodd;stroke:none" d="M 22.5703,362.266 C 8.16797,307.539 0.972656,249.941 0.25,190.918 H 709.449 L 22.5703,362.266 v 0" />
+            <g class="logo-text">
+                <path id="path32" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 0,28.4375 H 12.8008 V 72.2266 L 52.6133,28.4375 H 71.3047 L 25.9844,75.5469 67.9766,117.793 H 50.9531 L 12.8008,78.4961 V 117.793 H 0 v -89.3555 0" />
+                <path id="path34" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 122.383,53.7891 c 0,-9.7266 -6.274,-17.168 -18.18,-17.168 -5.4999,0 -12.1639,3.7109 -12.1639,10.625 0,11.5234 16.1369,12.5586 22.6639,12.5586 2.559,0 5.117,-0.2539 7.68,-0.2539 V 53.7891 Z M 87.3047,78.8672 c 4.8672,4.1016 12.1641,6.6601 18.9453,6.6601 12.035,0 16.133,-5.7617 16.133,-17.0312 -4.738,0.2539 -8.067,0.2539 -12.805,0.2539 -12.4139,0 -30.3397,-5.1172 -30.3397,-21.5039 0,-14.1992 9.8594,-20.3711 23.9417,-20.3711 11.008,0 17.406,6.0352 20.222,10 h 0.258 v -8.4375 h 11.266 c -0.258,1.9141 -0.512,5.3711 -0.512,12.793 v 27.0117 c 0,17.793 -7.555,27.0117 -26.238,27.0117 -8.3283,0 -15.4963,-2.5586 -21.5119,-6.1328 l 0.6406,-10.2539 v 0" />
+                <path id="path36" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 154.77,28.4375 h 12.031 v 29.707 c 0,16.3672 7.043,26.6211 17.793,26.6211 2.051,0 4.484,-0.2539 6.66,-1.1523 v 10.7422 c -2.559,0.5273 -4.356,0.8984 -7.938,0.8984 -6.91,0 -13.824,-4.8633 -17.027,-11.6406 h -0.254 V 93.7305 H 154.77 v -65.293 0" />
+                <path id="path38" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 206.105,28.4375 h 12.036 v 96.0155 h -12.036 v -96.0155 0" />
+                <path id="path40" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 234.652,30.4883 c 5.504,-2.9688 11.778,-3.6133 17.922,-3.6133 11.649,0 22.785,6.4258 22.785,20.3711 0,20.8789 -28.289,17.0312 -28.289,30.3516 0,5.3711 5.375,7.9296 11.52,7.9296 2.816,0 9.984,-1.6601 12.676,-3.3203 l 1.019,10.4883 c -4.734,1.4063 -9.34,2.5586 -14.976,2.5586 -12.93,0 -23.039,-6.5234 -23.039,-20.0976 0,-18.3008 28.289,-17.2852 28.289,-29.1797 0,-7.0508 -6.782,-9.3555 -12.289,-9.3555 -3.457,0 -10.243,1.543 -14.977,4.6094 l -0.641,-10.7422 v 0" />
+                <path id="path42" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 289.957,28.4375 h 12.031 v 29.707 c 0,16.3672 7.039,26.6211 17.793,26.6211 2.051,0 4.481,-0.2539 6.66,-1.1523 v 10.7422 c -2.558,0.5273 -4.355,0.8984 -7.941,0.8984 -6.914,0 -13.82,-4.8633 -17.023,-11.6406 h -0.254 v 10.1172 h -11.266 v -65.293 0" />
+                <path id="path44" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 397.484,93.7305 H 385.453 V 63.5156 c 0,-15.8789 -6.14,-26.8945 -19.844,-26.8945 -10.496,0.6445 -13.824,8.0664 -13.824,23.3008 V 93.7305 H 339.758 V 54.9414 c 0,-17.5391 7.547,-28.0664 24.445,-28.0664 9.09,0 17.793,4.5117 21.379,11.9336 h 0.258 V 28.4375 h 11.644 v 65.293 0" />
+                <path id="path46" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 417.969,28.4375 H 430 v 30.2148 c 0,15.8594 6.148,26.875 19.844,26.875 10.5,-0.6445 13.824,-8.0664 13.824,-23.3007 V 28.4375 h 12.035 v 38.7891 c 0,17.539 -7.555,28.0273 -24.453,28.0273 -9.086,0 -16.641,-3.9648 -20.992,-10.8789 H 430 v 40.078 h -12.031 v -96.0155 0" />
+                <path id="path48" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 504.633,67.3438 c 0.894,8.457 5.762,18.1835 17.539,18.1835 10.367,0 16.258,-8.1835 16.258,-18.1835 h -33.797 z m 41.601,-24.1797 c -2.941,-2.4414 -12.156,-6.543 -20.097,-6.543 -11.391,0 -21.504,8.8477 -21.504,21.7773 h 46.597 c 0,20.9961 -7.042,36.8555 -28.804,36.8555 -18.434,0 -30.594,-13.6914 -30.594,-33.0273 0,-21.25 10.625,-35.3516 33.793,-35.3516 10.754,0 16,2.5781 20.609,4.2578 v 12.0313 0" />
+                <path id="path50" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 604.102,28.4375 h 12.796 v 89.3555 h -12.796 v -89.3555 0" />
+                <path id="path52" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 638.535,28.4375 h 12.035 v 30.2148 c 0,15.8594 6.145,26.875 19.84,26.875 10.496,-0.6445 13.828,-8.0664 13.828,-23.3007 V 28.4375 h 12.032 v 38.7891 c 0,17.539 -7.547,28.0273 -24.45,28.0273 -9.09,0 -17.797,-4.4726 -21.375,-11.8945 h -0.257 v 10.3711 h -11.653 v -65.293 0" />
+                <path id="path54" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 711.25,30.4883 c 5.504,-2.9688 11.777,-3.6133 17.922,-3.6133 11.648,0 22.781,6.4258 22.781,20.3711 0,20.8789 -28.285,17.0312 -28.285,30.3516 0,5.3711 5.371,7.9296 11.52,7.9296 2.816,0 9.984,-1.6601 12.671,-3.3203 l 1.024,10.4883 c -4.738,1.4063 -9.34,2.5586 -14.977,2.5586 -12.929,0 -23.043,-6.5234 -23.043,-20.0976 0,-18.3008 28.293,-17.2852 28.293,-29.1797 0,-7.0508 -6.785,-9.3555 -12.293,-9.3555 -3.457,0 -10.238,1.543 -14.972,4.6094 L 711.25,30.4883 v 0" />
+                <path id="path56" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 801.246,93.7305 H 783.961 V 112.676 L 771.93,108.828 V 93.7305 H 757.207 V 83.9844 H 771.93 V 45.8398 c 0,-13.0468 7.675,-18.9648 20.097,-18.9648 3.836,0 7.547,1.0352 10.239,1.8164 v 10.2344 c -1.793,-1.1524 -4.485,-2.3047 -8.196,-2.3047 -5.5,0 -10.109,4.1016 -10.109,11.6602 v 35.7031 h 17.285 v 9.7461 0" />
+                <path id="path58" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 830.688,121.895 H 817.117 V 108.32 h 13.571 v 13.575 z M 817.887,28.4375 h 12.031 v 65.293 h -12.031 v -65.293 0" />
+                <path id="path60" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 886.633,93.7305 h -17.285 v 18.9455 l -12.035,-3.848 V 93.7305 h -14.719 v -9.7461 h 14.719 V 45.8398 c 0,-13.0468 7.683,-18.9648 20.097,-18.9648 3.844,0 7.551,1.0352 10.242,1.8164 v 10.2344 c -1.789,-1.1524 -4.476,-2.3047 -8.195,-2.3047 -5.504,0 -10.109,4.1016 -10.109,11.6602 v 35.7031 h 17.285 v 9.7461 0" />
+                <path id="path62" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 959.469,93.7305 H 947.438 V 63.5156 c 0,-15.8789 -6.145,-26.8945 -19.844,-26.8945 -10.5,0.6445 -13.824,8.0664 -13.824,23.3008 V 93.7305 H 901.734 V 54.9414 c 0,-17.5391 7.551,-28.0664 24.454,-28.0664 9.085,0 17.792,4.5117 21.375,11.9336 h 0.257 V 28.4375 h 11.649 v 65.293 0" />
+                <path id="path64" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1014.64,93.7305 h -17.277 v 18.9455 l -12.035,-3.848 V 93.7305 h -14.723 v -9.7461 h 14.723 V 45.8398 c 0,-13.0468 7.68,-18.9648 20.102,-18.9648 3.84,0 7.55,1.0352 10.23,1.8164 v 10.2344 c -1.78,-1.1524 -4.48,-2.3047 -8.19,-2.3047 -5.5,0 -10.107,4.1016 -10.107,11.6602 v 35.7031 h 17.277 v 9.7461 0" />
+                <path id="path66" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1038.2,67.3438 c 0.89,8.457 5.76,18.1835 17.53,18.1835 10.37,0 16.26,-8.1835 16.26,-18.1835 h -33.79 z m 41.6,-24.1797 c -2.94,-2.4414 -12.15,-6.543 -20.09,-6.543 -11.4,0 -21.51,8.8477 -21.51,21.7773 h 46.59 c 0,20.9961 -7.04,36.8555 -28.79,36.8555 -18.44,0 -30.61,-13.6914 -30.61,-33.0273 0,-21.25 10.64,-35.3516 33.8,-35.3516 10.75,0 16.01,2.5781 20.61,4.2578 v 12.0313 0" />
+                <path id="path68" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1144.96,61.0742 c 0,12.4219 7.56,24.4531 20.48,24.4531 12.8,0 20.36,-12.0312 20.36,-24.4531 0,-11.6406 -6.27,-24.4531 -20.36,-24.4531 -14.21,0 -20.48,12.8125 -20.48,24.4531 z m -12.8,0 c 0,-18.6914 13.57,-34.1992 33.28,-34.1992 19.59,0 33.16,15.5078 33.16,34.1992 0,19.8438 -13.32,34.1797 -33.16,34.1797 -19.96,0 -33.28,-14.3359 -33.28,-34.1797 v 0" />
+                <path id="path70" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1222.54,28.4375 h 12.03 v 55.5469 h 17.29 v 9.7461 h -17.29 v 7.0315 c 0,8.828 1.28,15.488 11.65,15.488 2.05,0 4.36,-0.254 5.76,-0.762 l 0.51,9.727 c -2.43,0.39 -4.99,0.762 -8.07,0.762 -17.79,0 -21.88,-10.372 -21.88,-26.2309 v -6.0156 h -15.36 v -9.7461 h 15.36 v -55.5469 0" />
+                <path id="path72" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1319.06,28.4375 h 12.81 v 78.0855 h 27.77 v 11.27 h -68.36 v -11.27 h 27.78 v -78.0855 0" />
+                <path id="path74" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1370.27,67.3438 c 0.89,8.457 5.76,18.1835 17.53,18.1835 10.37,0 16.26,-8.1835 16.26,-18.1835 h -33.79 z m 41.61,-24.1797 c -2.95,-2.4414 -12.16,-6.543 -20.1,-6.543 -11.4,0 -21.51,8.8477 -21.51,21.7773 h 46.6 c 0,20.9961 -7.05,36.8555 -28.8,36.8555 -18.44,0 -30.61,-13.6914 -30.61,-33.0273 0,-21.25 10.64,-35.3516 33.8,-35.3516 10.75,0 16.01,2.5781 20.62,4.2578 v 12.0313 0" />
+                <path id="path76" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1475.5,92.6953 c -3.46,1.4063 -9.73,2.5586 -14.6,2.5586 -19.96,0 -33.28,-14.3359 -33.28,-34.1797 0,-18.6914 13.57,-34.1992 33.28,-34.1992 4.35,0 10.12,0.3906 15.11,2.7148 l -0.89,10.7422 c -3.72,-2.4218 -8.84,-3.7109 -12.93,-3.7109 -15.5,0 -21.77,12.8125 -21.77,24.4531 0,12.4219 7.56,24.4531 21,24.4531 3.83,0 8.44,-0.8984 13.05,-2.8125 l 1.03,9.9805 v 0" />
+                <path id="path78" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1489.83,28.4375 h 12.04 v 30.2148 c 0,15.8594 6.14,26.875 19.84,26.875 10.5,-0.6445 13.82,-8.0664 13.82,-23.3007 V 28.4375 h 12.04 v 38.7891 c 0,17.539 -7.56,28.0273 -24.45,28.0273 -9.1,0 -16.65,-3.9648 -21,-10.8789 h -0.25 v 40.078 h -12.04 v -96.0155 0" />
+                <path id="path80" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1568.05,28.4375 h 12.03 v 30.2148 c 0,15.8594 6.15,26.875 19.84,26.875 10.5,-0.6445 13.83,-8.0664 13.83,-23.3007 V 28.4375 h 12.03 v 38.7891 c 0,17.539 -7.55,28.0273 -24.45,28.0273 -9.08,0 -17.79,-4.4726 -21.38,-11.8945 h -0.25 v 10.3711 h -11.65 v -65.293 0" />
+                <path id="path82" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1654.72,61.0742 c 0,12.4219 7.55,24.4531 20.48,24.4531 12.8,0 20.35,-12.0312 20.35,-24.4531 0,-11.6406 -6.27,-24.4531 -20.35,-24.4531 -14.21,0 -20.48,12.8125 -20.48,24.4531 z m -12.81,0 c 0,-18.6914 13.57,-34.1992 33.29,-34.1992 19.58,0 33.15,15.5078 33.15,34.1992 0,19.8438 -13.31,34.1797 -33.15,34.1797 -19.98,0 -33.29,-14.3359 -33.29,-34.1797 v 0" />
+                <path id="path84" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1726.02,28.4375 h 12.03 v 96.0155 h -12.03 v -96.0155 0" />
+                <path id="path86" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1768.52,61.0742 c 0,12.4219 7.54,24.4531 20.47,24.4531 12.81,0 20.37,-12.0312 20.37,-24.4531 0,-11.6406 -6.28,-24.4531 -20.37,-24.4531 -14.2,0 -20.47,12.8125 -20.47,24.4531 z m -12.81,0 c 0,-18.6914 13.57,-34.1992 33.28,-34.1992 19.59,0 33.16,15.5078 33.16,34.1992 0,19.8438 -13.31,34.1797 -33.16,34.1797 -19.97,0 -33.28,-14.3359 -33.28,-34.1797 v 0" />
+                <path id="path88" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="m 1864.9,38.1641 c -11.26,0 -18.17,10.7617 -18.17,23.0468 0,11.1329 6.01,24.3164 18.17,24.3164 12.81,0 19.08,-11.6406 19.08,-25.2148 0,-12.168 -7.81,-22.1484 -19.08,-22.1484 z m 31.12,55.5664 h -11.15 v -9.7461 h -0.25 c -3.58,7.0508 -9.98,11.2695 -21.5,11.2695 -19.72,0 -29.19,-17.9101 -29.19,-34.6875 0,-16.8945 9.21,-32.1289 27.91,-32.1289 8.32,0 16.76,3.3203 21.89,10.1172 h 0.25 v -6.4063 c 0,-13.8476 -7.55,-22.42184 -20.22,-22.42184 -8.84,0 -14.35,1.66014 -23.55,5.87894 L 1838.93,4.47266 C 1849.41,0.898438 1855.43,0 1862.34,0 c 23.43,0 33.68,11.3867 33.68,31.25 v 62.4805 0" />
+                <path id="path90" style="fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:none" d="M 1910.87,0.898438 C 1913.04,0.507813 1915.21,0 1919.05,0 c 15.88,0 20.62,14.4531 25.1,27.0117 l 24.06,66.7188 h -12.16 L 1938.13,39.707 h -0.26 l -17.53,54.0235 h -13.19 L 1929.3,32.793 c 0.77,-2.1875 2.3,-5.5274 2.3,-6.9336 0,-1.2891 -3.58,-16.13284 -14.33,-16.13284 -2.06,0 -4.1,0.50784 -5.64,1.01564 l -0.76,-9.843762 v 0" />
+            </g>
+        </g>
+    </g>
+</svg>
+    <span class="header-name">Lucy the Owl</span>
   </header>
 
   <div class="pairing" id="pairing">
@@ -229,26 +211,34 @@ summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
   </div>
 
   <section class="voice" aria-label="Voice controls">
-    <div class="owl" aria-hidden="true"><i></i><i></i><b></b></div>
-    <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-    <p id="status" role="status">Ready when you are</p>
+    <div class="portrait">
+      <div class="lucy-mascot" role="img" aria-label="Lucy, a green owl with amber eyes">
+        <div class="owl-feet"></div>
+        <div class="owl-body"></div>
+        <div class="owl-wing left"></div>
+        <div class="owl-wing right"></div>
+        <div class="owl-face"><span class="owl-eye"></span><span class="owl-eye"></span></div>
+        <div class="owl-beak"></div>
+      </div>
+    </div>
+    <h1>Talk to Lucy</h1>
+    <p id="status" role="status">Ask me about owls or how I work.</p>
     <div id="retry-controls" hidden>
       <button id="retry" type="button">Retry question</button>
       <button id="discard" type="button">Discard</button>
     </div>
-    <button id="talk" type="button">Talk to Lucy</button>
-    <button id="play-reply" type="button" hidden>Play reply</button>
+    <button id="talk" type="button"><span class="mic" aria-hidden="true"></span><span id="talk-label">Tap to talk</span></button>
   </section>
 
   <form class="composer" id="composer">
     <label class="visually-hidden" for="message">Message to Lucy</label>
-    <input id="message" type="text" placeholder="Type a question…" maxlength="1000" autocomplete="off" enterkeyhint="send">
+    <input id="message" type="text" placeholder="Or type a question…" maxlength="1000" autocomplete="off" enterkeyhint="send">
     <button id="send" type="submit" disabled>Send</button>
   </form>
 
   <section class="conversation" aria-labelledby="conversation-title">
     <h2 id="conversation-title">Conversation</h2>
-    <p class="empty" id="empty">Try asking Lucy what she likes about being an owl.</p>
+    <p class="empty" id="empty">Your conversation will appear here.</p>
     <div class="messages" id="messages" role="log" aria-labelledby="conversation-title"></div>
     <details id="metrics" hidden>
       <summary>Turn timing</summary>
@@ -297,7 +287,6 @@ function clearReplyAudio() {
   }
   streamOutput?.disconnect();
   streamOutput = undefined;
-  el('play-reply').hidden = true;
 }
 
 function replyWav(parts, size) {
@@ -338,7 +327,6 @@ function prepareReplay(parts, size) {
   replayUrl = URL.createObjectURL(replyWav(parts, size));
   replayAudio ??= new Audio();
   replayAudio.src = replayUrl;
-  el('play-reply').hidden = false;
 }
 
 async function waitForReplyAudio() {
@@ -366,17 +354,13 @@ async function playSavedReply(onStarted) {
       await waitForReplyAudio();
     }
     eyes('idle');
-    if (replayAudio.ended) setState('ready', 'Ready');
-    else setState('notice', 'Playback interrupted. Tap Play reply to try again.');
+    if (replayAudio.ended) setState('ready', 'Ready for your next question.');
+    else setState('notice', 'Audio paused. You can read my reply below.');
   } catch {
     eyes('idle');
-    setState('notice', 'Playback blocked. Tap Play reply to hear Lucy.');
+    setState('notice', 'Your browser blocked audio. My reply is below.');
   }
 }
-
-el('play-reply').addEventListener('click', () => {
-  if (replayUrl && !busy()) playSavedReply();
-});
 
 // A paired phone that has started a conversation can also play camera reactions.
 setInterval(async () => {
@@ -428,7 +412,9 @@ function setState(state, label) {
   code.readOnly = busy();
   message.readOnly = busy();
   talk.disabled = busy() && state !== 'listening';
-  talk.textContent = state === 'listening' ? 'Send now' : 'Talk to Lucy';
+  const labels = {preparing: 'Opening mic…', listening: 'Send now', processing: 'One moment…',
+                  speaking: 'Lucy is speaking', waiting: 'Waiting for Lucy'};
+  el('talk-label').textContent = labels[state] || 'Tap to talk';
   updateSend();
 }
 
@@ -538,7 +524,7 @@ async function submit(body, contentType, token, started) {
         throw Error(event.message);
       case 'received':
         upload = (performance.now() - sent) / 1000;
-        if (isVoice) setState('processing', 'Transcribing recording…');
+        if (isVoice) setState('processing', 'Lucy is listening back…');
         break;
       case 'transcript':
         if (event.text) appendMessage('You', event.text);
@@ -647,8 +633,8 @@ async function submit(body, contentType, token, started) {
     audioUnavailable ||= ctx.state !== 'running';
   }
   eyes('idle');
-  if (byteCount >= 2) prepareReplay(parts, byteCount);
-  else audioUnavailable = true;
+  if (byteCount < 2) audioUnavailable = true;
+  else if (firstAudio === undefined || audioUnavailable) prepareReplay(parts, byteCount);
   if (replayUrl && (firstAudio === undefined || audioUnavailable)) {
     await playSavedReply(() => {
       if ([upload, transcription, reply.first_phrase_s].every(Number.isFinite)) {
@@ -657,7 +643,7 @@ async function submit(body, contentType, token, started) {
       }
     });
   } else if (audioUnavailable) setState('notice', 'Reply ready. Audio is unavailable.');
-  else setState('ready', 'Ready');
+  else setState('ready', 'Ready for your next question.');
   return true;
 }
 
@@ -671,7 +657,7 @@ function releaseMic() {
 async function finishRecording(token) {
   if (app.dataset.state !== 'listening') return;
   const started = performance.now();
-  setState('processing', 'Sending recording…');
+  setState('processing', 'Sending your question…');
   eyes('thinking');
   try {
     let body;
@@ -709,7 +695,7 @@ el('retry').addEventListener('click', async () => {
 el('discard').addEventListener('click', () => {
   if (pendingTurn?.contentType === 'application/json') message.value = '';
   pendingTurn = undefined;
-  setState('ready', 'Ready');
+  setState('ready', 'Ready for your next question.');
 });
 
 code.addEventListener('input', () => code.removeAttribute('aria-invalid'));
@@ -763,7 +749,7 @@ talk.addEventListener('click', async () => {
       if (paused) finishRecording(token);
     });
     timer = setTimeout(() => finishRecording(token), 59000);
-    setState('listening', 'Listening · Pause to send');
+    setState('listening', 'I’m listening. Pause when you’re done.');
     eyes('listening');
   } catch (error) {
     releaseMic();
@@ -778,7 +764,7 @@ window.addEventListener('pagehide', () => {
     recording.cancel();
     releaseMic();
     eyes('idle');
-    setState('ready', 'Ready');
+    setState('ready', 'Ready for your next question.');
   }
 });
 </script>

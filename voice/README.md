@@ -1,6 +1,6 @@
 # Talk to the Raspberry Pi
 
-Open the full demo invite on your phone. Type a question and tap **Send**, or tap **Talk to Lucy** and allow microphone access. Ask your question and pause briefly to send it, or tap **Send now**. The invite grants access automatically. If you open the bare site address, the page asks for the pairing code.
+Open the full demo invite on your phone. Type a question and tap **Send**, or tap **Tap to talk** and allow microphone access. Ask your question and pause briefly to send it, or tap **Send now**. The invite grants access automatically. If you open the bare site address, the page asks for the pairing code.
 
 ## Where each part runs
 
@@ -43,11 +43,13 @@ systemctl --user restart pi-voice.service
 
 The voice-only command preserves the existing API key, pairing code, and other settings. For first-time setup, run `python3 configure.py` to enter both the key and voice ID. The speech model is ElevenLabs Flash v2.5.
 
-To shape Lucy’s wording, put a short plain-text description in `~/.config/pi-voice/personality.txt` on the Pi. For example, “Lucy has a dry sense of humor. Use it sparingly. When someone sounds upset, answer gently.” The next turn reads the file. With no character notes Lucy uses her default friendly, curious owl personality.
+Lucy chooses a reply ID for each visitor question. Only lines in [booth-replies.json](booth-replies.json) are sent to speech. Edit that file alongside the Pi’s robot.py to change her spoken repertoire.
+
+[Lucy’s character guide](personality.txt) describes her identity, topics, and tone. The spoken lines in the reply list implement that guide. To change what visitors hear, edit the reply list. Each key names a visitor intent and each value contains the exact spoken answer. The phone-camera greeting is defined separately in phone.py.
 
 The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. Speech starts at an opening clause or after six complete words in a longer opening. Later sentences are queued in order while the model continues writing. The phone schedules incoming audio immediately and keeps the full reply for replay. Set `VOICE_EARLY_CLAUSE=0` to restore sentence-based opening phrases.
 
-When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Talk to Lucy** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
+When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Tap to talk** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
 
 ## Install on the Pi
 
@@ -55,7 +57,7 @@ From this checkout on the Mac, copy the voice directory. These commands assume k
 
 ```sh
 ssh bird@100.101.144.87 'mkdir -p ~/pi-voice'
-scp voice/*.py voice/*.sh voice/*.js voice/phone.html bird@100.101.144.87:~/pi-voice/
+scp voice/*.py voice/*.sh voice/*.js voice/booth-replies.json voice/phone.html bird@100.101.144.87:~/pi-voice/
 ```
 
 Then run on the Pi:
@@ -87,7 +89,7 @@ ssh -N -L 8765:127.0.0.1:8765 bird@100.101.144.87
 
 ## Acceptance run
 
-1. Say “My name is Maya.” Wait for playback to finish. Ask “What’s my name?” and listen for “Maya.”
+1. Ask “How do owls find mice in the dark?” and then “Explain that more simply.” Listen for the simpler hunting explanation. Ask for a pancake recipe and listen for the booth redirect.
 2. Ask five short questions with the models warm. The page shows upload plus acknowledgement, transcription, time to the first generated phrase, and time from finishing recording to scheduled playback. Record the displayed five-turn median and slowest time. Device and Bluetooth playback buffers can add audible delay.
 3. Try a silent turn and another question. For an ElevenLabs failure, verify the reply text stays visible, the voice error appears, and recording is available again.
 

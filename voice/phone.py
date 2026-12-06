@@ -37,7 +37,7 @@ busy = threading.Lock()
 EYE_STATES = {"listening", "thinking", "speaking", "idle"}
 
 
-PHONE_JOKES = ("Teri maa ka bhosda.",)
+PHONE_JOKES = ("A phone! My favorite way to meet a new voice.",)
 REACTION_COOLDOWN = 12.0
 reaction_lock = threading.Lock()
 phone_visible = False

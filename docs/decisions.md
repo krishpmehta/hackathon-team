@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Lucy selects authored booth replies by visitor intent, including a short redirect for unrelated topics. Both the transcript and voice receive the selected line.
+
 - [2026-12-06] · Start TTS at the opening clause or six complete words and schedule incoming PCM for recorded questions on the phone. Keep the saved reply for playback recovery.
 
 - [2026-12-06] · Stage the all-local voice profile alongside the live QR service. Use Qwen as the low-latency baseline and offer Llama 3B for stronger follow-ups. See [Pi comparison](handoffs/local-voice.md).
