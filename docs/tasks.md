@@ -48,3 +48,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Make the neck follow a person faster and more closely · servos and eyes · feat/responsive-follow
 - [x] Owl-like head snaps, follow in every mood, repeat lasting gestures, full wing range · servos · feat/responsive-follow
 - [x] Smooth quintic neck paths and live camera-delay measurement · servos · feat/responsive-follow
+- [x] Bird-like quintic wing strokes, −10° wing floor, refined angry, softer tracking · servos · feat/responsive-follow

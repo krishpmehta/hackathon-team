@@ -8,8 +8,8 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 | ID | Joint | Range | Notes |
 |---|---|---|---|
-| 2 | Left wing | −5° (rest) to 24° | |
-| 4 | Right wing | −5° to 24°, mirrored | `RIGHT_WING_DIR = -1` |
+| 2 | Left wing | −10° (rest) to 24° | |
+| 4 | Right wing | −10° to 24°, mirrored | `RIGHT_WING_DIR = -1` |
 | 3 | Neck turn | ±45° | C044 (1:191, fast). Flip `NECK_DIR` if following goes the wrong way |
 
 0° is servo position 2048. 1° is about 11.4 steps.
@@ -34,14 +34,14 @@ There are four states:
 
 | State | When | Entry gesture | While it lasts |
 |---|---|---|---|
-| `happy` | Happy or excited | Four full flaps (−5° ↔ 24°), each popping back to 20°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (−5° → 12° → −5° → 3° → −5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10°; after 3–6 s the whole display plays again |
-| `angry` | Angry | Two twitches to 10° with the head jerking ±12°, a full flap to 24° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 6° | Every 1.2–2.5 s, a huff (wings to 9°, head ±9°) or, one time in three, another full flap and slam; after 3–6 s the whole outburst plays again |
-| `sad` | Nobody there | A long, heavy sigh through the full range (−5° → 24° → −5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from −5° to 24° and back to the calibrated lower endpoint | The head follows on smooth fifth-degree (quintic) paths: each camera reading re-plans the turn from the head's current position, speed and acceleration to where the person will be, arriving at the person's own angular speed, so turns join without jolts. Turn time grows with the square root of the gap (1800°/s² budget, at least 0.25 s, at most the neck's 300°/s). Readings inside the central 4 % of the image keep the plan. The camera delay is measured live: of ten candidates (0.06–0.33 s), the one that keeps the person's bearing in the room steadiest while the head turns is used (logged as `camera delay now …`; about 0.21 s on the robot). With no new reading for 0.4 s the head eases to a stop; after two seconds without a target it glides to centre at 30°/s. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `happy` | Happy or excited | Four full flaps (−10° ↔ 24°), each turning over at the top, quicker each time; the head wiggles ±16° from side to side; a bouncy landing | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10°; after 3–6 s the whole display plays again |
+| `angry` | Angry | A bristle (two sharp half-raises with the head jerking ±12°), a puff (wings high, trembling, the head shaking in time), then a full beat: a wind-up dip, the stroke to the top and a slam down that rebounds | Every 1.2–2.5 s, a huff (wings half up, head ±9°) or, one time in three, a full beat; after 3–6 s the whole outburst plays again |
+| `sad` | Nobody there | A long, heavy sigh through the full range (−10° → 24° → −10° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
+| `idle` | Watching | One full-speed flap from −10° to 24° and back to the calibrated lower endpoint | The head follows on smooth fifth-degree (quintic) paths: each camera reading re-plans the turn from the head's current position, speed and acceleration to where the person will be, arriving at the person's own angular speed, so turns join without jolts. Turn time grows with the square root of the gap (1500°/s² budget, at least 0.3 s, at most the neck's 300°/s). Readings inside the central 4 % of the image keep the plan. The camera delay is measured live: of ten candidates (0.06–0.33 s), the one that keeps the person's bearing in the room steadiest while the head turns is used (logged as `camera delay now …`; about 0.21 s on the robot). With no new reading for 0.4 s the head eases to a stop; after two seconds without a target it glides to centre at 30°/s. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
-A new mood interrupts the current gesture at once, from wherever the wings and neck are. The neck follows whoever the camera has in focus in every mood: a gesture's head turns are their own quintic path, added on top of the follow path, and an interrupted turn flows into the next one. On exit the wings go to −5°, the neck to centre, and torque turns off.
+A new mood interrupts the current gesture at once, from wherever the wings and neck are. Wings and gesture head turns move in quintic strokes too: each starts from the current position, speed and acceleration and ends already accelerating back the way it came (`WING_BOUNCE`, `NECK_BOUNCE`; sharper when angry, heavier when sad), so strokes turn over into each other like a wingbeat; a stroke nothing follows eases out with a small rebound. A stroke too short for the servo is stretched until its peak speed fits. The neck follows whoever the camera has in focus in every mood: a gesture's head turns are their own quintic path, added on top of the follow path, and an interrupted turn flows into the next one. On exit the wings go to −10°, the neck to centre, and torque turns off.
 
 ## Reactions
 
@@ -108,7 +108,7 @@ Test over MQTT: `mosquitto_pub -t robot/mood -m angry -r` and `mosquitto_pub -t 
 Set by hand before every test session. Every angle in the code counts from this pose.
 
 1. `systemctl --user stop owl-servos` (servos rest, then go limp)
-2. Put the owl in its zero pose by hand: wings at 0° (5° above their rest), head straight ahead.
+2. Put the owl in its zero pose by hand: wings at 0° (10° above their rest), head straight ahead.
 3. `cd ~/owl-servos && venv/bin/python Servos.py --set-zero --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94081845-if00`
 4. `systemctl --user start owl-servos`
 
