@@ -48,21 +48,21 @@ LEFT_WING, NECK, RIGHT_WING = 2, 3, 4
 RIGHT_WING_DIR = -1       # right wing is mirrored
 NECK_DIR = +1             # flip to -1 if the head turns the wrong way when following
 
-WING_MIN = -5             # deg, rest: the bottom of the wing's travel (10 deg below the old 5, measured 2026-12-06)
+WING_MIN = -10            # deg, rest: the bottom of the wing's travel (15 deg below the old 5, Krish 2026-12-06)
 WING_MAX = 24             # deg, full flap: 26 hit the shell, so 2 deg below it (Krish, 2026-12-06)
 NECK_LIMIT = 45           # deg each side of centre
 FOLLOW_NECK_LIMIT = NECK_LIMIT
 FOLLOW_MAX_SPEED = 120    # deg/s while someone is tracked: snaps onto a visitor and keeps up with a brisk walk
 FOLLOW_RETURN_SPEED = 30  # deg/s back to centre once the person has gone
-FOLLOW_RATE_TAU = 0.15    # seconds of smoothing for the person's measured angular velocity
+FOLLOW_RATE_TAU = 0.25    # seconds of smoothing for the person's measured angular velocity
 FOLLOW_DEADBAND = 0.04    # central 4 % of the camera image (about 1.4 deg): no hunting around the centre
 FOLLOW_LATENCY = 0.18     # s from camera frame to servo, the starting guess; the real delay is measured live (self.latency)
 FOLLOW_LEAD = 0.15        # s the neck aims ahead along a moving person's path, to make up for that latency
 FOLLOW_HOLD_S = 0.4       # no new reading this long: stop leading and hold where they were last seen
 FOLLOW_LOST_S = 2.0       # nobody this long: back to centre
-FOLLOW_ACC = 1800         # deg/s^2 a head turn may use: sets how long a turn of a given size takes
-FOLLOW_MIN_T = 0.25       # s, the quickest a head turn is planned to land (shorter is twitchy)
-FOLLOW_REPLAN_DEG = 0.6   # a new reading moves the plan only if it lands this far from the current one
+FOLLOW_ACC = 1500         # deg/s^2 a head turn may use: sets how long a turn of a given size takes
+FOLLOW_MIN_T = 0.3        # s, the quickest a head turn is planned to land (shorter is twitchy)
+FOLLOW_REPLAN_DEG = 1.0   # a new reading moves the plan only if it lands this far from the current one
 FOLLOW_RATE_HEAD_SPEED = 40  # deg/s of head turn at which a reading's speed estimate counts 1/e as much
 LATENCY_CANDIDATES = tuple(0.06 + 0.03 * i for i in range(10))  # s, camera delays tried (0.06-0.33)
 LATENCY_MEMORY = 0.97     # per reading: how slowly the delay scores forget (about 2.5 s at 13 Hz)
@@ -74,7 +74,11 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 # Motion: every gesture is streamed as setpoints along a polynomial curve
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
-WATCH_WING_STROKE_S = 0.65  # allow the full WING_MIN–WING_MAX stroke to settle before reversing
+WATCH_UP_S, WATCH_DOWN_S = 0.3, 0.26  # idle wingbeat, before TEMPO and WING_SPEED: a stronger downstroke
+WING_BOUNCE = 4.0         # a stroke ends already turning back: end acceleration = this x travel / T^2
+NECK_BOUNCE = 3.0         # the same for a gesture's head turn (a full cosine stroke would be 4.93)
+MOOD_BOUNCE = {"angry": 1.25, "sad": 0.4}  # angry strokes turn over sharper, sad ones heavier
+SETTLE_S = 0.12           # after a stroke that nothing follows, that turning-back eases out over this long
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
 WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
@@ -255,27 +259,31 @@ class Quintic:
 
     Every new path starts from where the old one is - position, speed and acceleration - so
     paths that replace each other mid-way join without a kink or a jolt (continuous up to
-    acceleration). After T it carries on at the end speed v1 (a1 is 0 there). Planning is a
-    handful of multiplications; evaluating, six."""
+    acceleration). A stroke can end already accelerating back the way it came (a1), like a
+    wingbeat turning over, and the next stroke takes that acceleration up. After T the path
+    carries on at the end speed v1. Planning is a handful of multiplications; evaluating, six."""
 
-    def __init__(self, start, p0, v0, a0, p1, v1, T):
+    def __init__(self, start, p0, v0, a0, p1, v1, T, a1=0.0):
         T = max(T, 1e-3)
         h = p1 - p0
-        self.start, self.T, self.p1, self.v1 = start, T, p1, v1
+        self.start, self.T, self.p1, self.v1, self.a1 = start, T, p1, v1, a1
         self.c = (p0, v0, a0 / 2,
-                  (20 * h - (8 * v1 + 12 * v0) * T - 3 * a0 * T * T) / (2 * T ** 3),
-                  (-30 * h + (14 * v1 + 16 * v0) * T + 3 * a0 * T * T) / (2 * T ** 4),
-                  (12 * h - 6 * (v1 + v0) * T - a0 * T * T) / (2 * T ** 5))
+                  (20 * h - (8 * v1 + 12 * v0) * T - (3 * a0 - a1) * T * T) / (2 * T ** 3),
+                  (-30 * h + (14 * v1 + 16 * v0) * T + (3 * a0 - 2 * a1) * T * T) / (2 * T ** 4),
+                  (12 * h - 6 * (v1 + v0) * T + (a1 - a0) * T * T) / (2 * T ** 5))
 
     @classmethod
     def still(cls, start, p):
         return cls(start, p, 0.0, 0.0, p, 0.0, 1e-3)
 
+    def done(self, now):
+        return now - self.start >= self.T
+
     def at(self, now):
         """(position, speed, acceleration) at time now."""
         t = now - self.start
         if t >= self.T:
-            return self.p1 + self.v1 * (t - self.T), self.v1, 0.0
+            return self.p1 + self.v1 * (t - self.T), self.v1, (self.a1 if t - self.T < 1e-9 else 0.0)
         t = max(t, 0.0)
         c0, c1, c2, c3, c4, c5 = self.c
         p = c0 + t * (c1 + t * (c2 + t * (c3 + t * (c4 + t * c5))))
@@ -286,6 +294,14 @@ class Quintic:
     def end(self, now):
         """Where the path is headed: its landing point, carried on to now if already past it."""
         return self.p1 + self.v1 * max(0.0, now - self.start - self.T)
+
+    def settled(self):
+        """If the stroke ended still turning back, the short path that eases that out: it
+        starts exactly where, how fast and how hard this one ended, so nothing jumps."""
+        if not self.a1:
+            return self
+        end = self.start + self.T
+        return Quintic(end, self.p1, self.v1, self.a1, self.p1 + self.v1 * SETTLE_S, self.v1, SETTLE_S)
 
 
 def turn_time(distance, acc=FOLLOW_ACC):
@@ -317,7 +333,7 @@ class MoodPlayer(threading.Thread):
         self.follow_path = Quintic.still(time.monotonic(), 0.0)
         self.gesture_path = Quintic.still(time.monotonic(), 0.0)
         self.follow_mode = "still"  # what the follow path is doing: track, stop or home
-        self.wings_due = False
+        self.wing_path = Quintic.still(time.monotonic(), WING_MIN)
         self.last_step = time.monotonic()
         self.reappeared = False    # someone came into view after a gap (idle greets them with a flap)
         # follow state, kept across moods so the head never loses the person
@@ -376,79 +392,98 @@ class MoodPlayer(threading.Thread):
     def pause(self, seconds, version):
         self.wait(seconds * self.tempo, version)
 
-    def pose(self, wing):
-        """Set the wings (Ishan's limits always apply) and send them with the neck."""
-        self.wing_deg = clamp(wing, WING_MIN, WING_MAX)
-        self.wings_due = True
-        self.step()
+    def stroke(self, part, target, seconds, bounce):
+        """Start a stroke of the wings or the gesture's head turn: a quintic from wherever that
+        part is now, speed and acceleration included, so an interrupted stroke flows into the
+        next. It ends turning back the way it came (bounce), as a wingbeat turns over."""
+        now = time.monotonic()
+        path = getattr(self, part).settled() if getattr(self, part).done(now) else getattr(self, part)
+        p, v, a = path.at(now)
+        vmax = WING_VMAX if part == "wing_path" else NECK_VMAX
+        bounce *= MOOD_BOUNCE.get(self.mood, 1.0)
+        T = max(seconds, TICK)
+        for _ in range(4):           # inherited speed can push a short stroke too fast: stretch it
+            plan = Quintic(now, p, v, a, target, 0.0, T, -bounce * (target - p) / (T * T))
+            peak = max(abs(plan.at(now + T * k / 8)[1]) for k in range(1, 8))
+            if peak <= vmax:
+                break
+            T *= peak / vmax * 1.05
+        setattr(self, part, plan)
+        return T
 
     def turn_gesture(self, angle, seconds):
-        """Start a gesture head turn to angle: a quintic from wherever the gesture is now,
-        speed and acceleration included, so an interrupted turn flows into the next."""
-        now = time.monotonic()
-        p, v, a = self.gesture_path.at(now)
-        self.gesture_path = Quintic(now, p, v, a, clamp(angle, -NECK_LIMIT, NECK_LIMIT), 0.0, seconds)
+        return self.stroke("gesture_path", clamp(angle, -NECK_LIMIT, NECK_LIMIT), seconds, NECK_BOUNCE)
+
+    def flap_to(self, angle, seconds):
+        return self.stroke("wing_path", clamp(angle, WING_MIN, WING_MAX), seconds, WING_BOUNCE)
 
     def step(self):
-        """Advance following and send the neck, plus the wings if a gesture moved them.
-        The neck is the sum of two smooth paths: following the person, and the mood's gesture."""
+        """Advance following and send wings and neck. The neck is the sum of two smooth paths
+        (following the person, and the mood's gesture); the wings follow their own path."""
         now = time.monotonic()
         self.last_step = now
         self.track(now)
+        for part in ("gesture_path", "wing_path"):
+            path = getattr(self, part)
+            if path.a1 and path.done(now):
+                setattr(self, part, path.settled())
         follow, self.neck_vel, _ = self.follow_path.at(now)
         self.follow_deg = clamp(follow, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
         self.gesture_deg = self.gesture_path.at(now)[0]
         self.neck_deg = clamp(self.follow_deg + self.gesture_deg, -NECK_LIMIT, NECK_LIMIT)
-        positions = neck_pos(self.neck_deg)
-        if self.wings_due:
-            positions.update(wing_pos(self.wing_deg))
-            self.wings_due = False
-        self.bus.write(positions, STREAM_SPEED, STREAM_ACC)
+        self.wing_deg = clamp(self.wing_path.at(now)[0], WING_MIN, WING_MAX)
+        self.bus.write({**wing_pos(self.wing_deg), **neck_pos(self.neck_deg)}, STREAM_SPEED, STREAM_ACC)
 
     def tick(self, version):
         if version != self.version:
             raise Interrupted
         time.sleep(TICK)
 
-    def wing_curve(self, curve, d_wing, d_neck):
-        if curve is smooth and d_wing and not d_neck and self.mood != "sad":
-            return wing_ease
-        return curve
-
-    def stretch(self, seconds, curve, d_wing=0.0, d_neck=0.0):
-        """Duration of a move: as asked (times the tempo), but never faster than the servos allow."""
-        rate = PEAK.get(curve) or peak_rate(curve)
+    def stretch(self, seconds, curve=None, d_wing=0.0, d_neck=0.0):
+        """Duration of a stroke: as asked (times the tempo), but never faster than the servos allow."""
         if d_wing:
             seconds /= self.wing_speed
-        return max(seconds * self.tempo, rate * abs(d_wing) / WING_VMAX,
+        return max(seconds * self.tempo, PEAK[smooth] * abs(d_wing) / WING_VMAX,
                    PEAK[smooth] * abs(d_neck) / NECK_VMAX, TICK)
 
-    def move(self, v, seconds, curve=smooth, wing=None, neck=None):
-        """Wings along a curve, and the gesture's head turn along a quintic, to their targets."""
-        w0 = self.wing_deg
-        w1 = w0 if wing is None else wing
-        d_neck = 0.0 if neck is None else neck - self.gesture_path.end(time.monotonic())
-        curve = self.wing_curve(curve, w1 - w0, d_neck)
-        dur = self.stretch(seconds, curve, w1 - w0, d_neck)
+    def until(self, v, end):
+        """Keep streaming (and following) until the given time."""
+        while time.monotonic() < end:
+            self.step()
+            self.tick(v)
+        self.step()
+
+    def move(self, v, seconds, curve=None, wing=None, neck=None):
+        """Wings and/or the gesture's head turn, each a quintic stroke, to their targets."""
+        now = time.monotonic()
+        d_wing = 0.0 if wing is None else wing - self.wing_path.end(now)
+        d_neck = 0.0 if neck is None else neck - self.gesture_path.end(now)
+        dur = self.stretch(seconds, None, d_wing, d_neck)
+        if wing is not None:
+            self.flap_to(wing, dur)
         if neck is not None:
             self.turn_gesture(neck, dur)
-        start = time.monotonic()
-        while True:
-            t = min(1.0, (time.monotonic() - start) / dur)
-            self.pose(w0 + (w1 - w0) * curve(t))
-            if t >= 1.0:
-                return
-            self.tick(v)
+        self.until(v, now + dur)
 
-    def shudder(self, v, seconds, amp, hz):
-        """Wings tremble around where they are, dying away (decaying sine)."""
-        centre = self.wing_deg
+    def shudder(self, v, seconds, amp, hz, neck_amp=0.0):
+        """Wings (and, if asked, the head) tremble around where they are, dying away: quick
+        strokes that each turn over into the next, so the tremble is one smooth oscillation."""
+        now = time.monotonic()
+        centre, head = self.wing_path.end(now), self.gesture_path.end(now)
+        half = 1 / (2 * hz)
         dur = seconds * self.tempo
-        start = time.monotonic()
-        while (t := time.monotonic() - start) < dur:
-            self.pose(centre + amp * math.exp(-3 * t / dur) * math.sin(2 * math.pi * hz * t))
-            self.tick(v)
-        self.pose(centre)
+        side = 1
+        while (t := time.monotonic() - now) < dur:
+            fade = math.exp(-3 * t / dur)
+            self.flap_to(centre + side * amp * fade, half)
+            if neck_amp:
+                self.turn_gesture(head + side * neck_amp * fade, half)
+            self.until(v, time.monotonic() + half)
+            side = -side
+        self.flap_to(centre, half)
+        if neck_amp:
+            self.turn_gesture(head, half)
+        self.until(v, time.monotonic() + half)
 
     def plan_follow(self, now, target, speed, mode, seconds=None):
         """Re-plan the follow path from its present state to land on target moving at speed."""
@@ -487,11 +522,13 @@ class MoodPlayer(threading.Thread):
                 if self.latency_last is not None and now - self.last_seen <= FOLLOW_HOLD_S:
                     self.latency_score = [LATENCY_MEMORY * sc + (g - g0) ** 2 for sc, g, g0
                                           in zip(self.latency_score, guesses, self.latency_last)]
-                    if max(self.latency_score) - min(self.latency_score) > 4.0:   # the head has turned enough to tell
-                        best = LATENCY_CANDIDATES[self.latency_score.index(min(self.latency_score))]
-                        if best != self.latency:
+                    if max(self.latency_score) - min(self.latency_score) > 10.0:  # the head has turned enough to tell
+                        k = self.latency_score.index(min(self.latency_score))
+                        best = LATENCY_CANDIDATES[k]
+                        mine = self.latency_score[LATENCY_CANDIDATES.index(self.latency)]
+                        if best != self.latency and self.latency_score[k] < 0.8 * mine:   # clearly better only
                             print(f"camera delay now {best:.2f} s", flush=True)
-                        self.latency = best
+                            self.latency = best
                 self.latency_last = guesses
                 shot = now - self.latency
                 neck_then = neck_at(shot)
@@ -537,6 +574,7 @@ class MoodPlayer(threading.Thread):
         self.follow_deg = self.gesture_deg = 0.0
         now = time.monotonic()
         self.follow_path, self.gesture_path = Quintic.still(now, 0.0), Quintic.still(now, 0.0)
+        self.wing_path = Quintic.still(now, WING_MIN)
         self.follow_mode = "still"
         self.last_step = now
 
@@ -555,31 +593,34 @@ class MoodPlayer(threading.Thread):
                 self.seethe(v)
 
     def angry_outburst(self, v):
-        # 1. bristle: two sharp twitches, the head jerking hard left and right with them
+        # An angry bird puffing up. Each stroke turns over into the next (sharper when angry),
+        # and the head still follows the person underneath all of it.
+        # 1. bristle: two sharp half-raises, the head jerking left and right with them
         for side in (-12, 12):
-            self.move(v, 0.08, snap_out, wing=wing_at(0.52), neck=side)
-            self.move(v, 0.10, smooth, wing=WING_MIN)
-        self.move(v, 0.08, smooth, neck=0)
-        self.pause(0.12, v)
-        # 2. the big flap: quartic, so it speeds up all the way to the top
-        self.move(v, 0.3, snap_in, wing=WING_MAX)
-        # 3. shudder just under the top
-        self.move(v, 0.05, smooth, wing=WING_MAX - 3)
-        self.shudder(v, 0.45, amp=3, hz=7)
-        # 4. slam down, again speeding up all the way, and bounce off the rest stop
-        self.move(v, 0.26, snap_in, wing=WING_MIN)
-        self.move(v, 0.08, snap_out, wing=wing_at(0.38))
-        self.move(v, 0.12, smooth, wing=WING_MIN)
+            self.move(v, 0.08, wing=wing_at(0.5), neck=side)
+            self.move(v, 0.10, wing=wing_at(0.1))
+        self.move(v, 0.10, wing=WING_MIN, neck=0)
+        # 2. puff up: the wings rise and hold high, trembling, while the head shakes in time
+        self.move(v, 0.22, wing=wing_at(0.85))
+        self.shudder(v, 0.5, amp=2.5, hz=8, neck_amp=4)
+        # 3. the big beat: a wind-up dip, the full stroke up, then a slam down that rebounds
+        self.move(v, 0.12, wing=wing_at(0.6))
+        self.move(v, 0.2, wing=WING_MAX)
+        self.move(v, 0.2, wing=WING_MIN)
+        self.move(v, 0.10, wing=wing_at(0.3))
+        self.move(v, 0.14, wing=WING_MIN)
 
     def seethe(self, v):
-        # 5. seething: a hard huff every few seconds, sometimes a full angry flap
+        # 4. seething: a hard huff every few seconds, sometimes a full angry beat
         self.pause(random.uniform(1.2, 2.5), v)
+        side = random.choice((-1, 1))
         if random.random() < 0.3:
-            self.move(v, 0.25, snap_in, wing=WING_MAX, neck=random.choice((-10, 10)))
-            self.move(v, 0.22, snap_in, wing=WING_MIN, neck=0)
+            self.move(v, 0.12, wing=wing_at(0.6), neck=6 * side)
+            self.move(v, 0.2, wing=WING_MAX, neck=-10 * side)
+            self.move(v, 0.2, wing=WING_MIN, neck=0)
         else:
-            self.move(v, 0.07, snap_out, wing=wing_at(0.48), neck=random.choice((-9, 9)))
-            self.move(v, 0.14, smooth, wing=WING_MIN, neck=0)
+            self.move(v, 0.07, wing=wing_at(0.48), neck=9 * side)
+            self.move(v, 0.14, wing=WING_MIN, neck=0)
 
     def happy(self, v):
         while True:                      # a lasting happiness plays its whole display again
@@ -593,8 +634,7 @@ class MoodPlayer(threading.Thread):
         # the head wiggles widely from side to side along with them
         side = random.choice((-1, 1))
         for up, down in ((0.16, 0.15), (0.14, 0.13), (0.12, 0.12), (0.11, 0.11)):
-            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side)
-            self.move(v, 0.06, smooth, wing=WING_MAX - 4)
+            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side)   # turns over at the top: the pop
             self.move(v, down, smooth, wing=WING_MIN)
             side = -side
         # bouncy landing, head back to centre with an overshoot
@@ -618,12 +658,12 @@ class MoodPlayer(threading.Thread):
             self.move(v, 0.5, smooth, neck=0)
 
     def idle(self, v):
-        # Send one endpoint at full servo speed per wing stroke; the neck follows the person
-        # (step), with any gesture turn left over from the last mood gliding back to nothing.
+        # A wingbeat now and then (up, then a stronger downstroke that turns over into a little
+        # bounce at the bottom); the neck follows the person (step), with any gesture turn left
+        # over from the last mood gliding back to nothing.
         flap = (WING_MAX, WING_MIN)
         pending = list(flap)
         stroke_end = -math.inf
-        wing_start = wing_target = self.wing_deg
         next_flap = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
         self.reappeared = False
         if self.gesture_path.end(time.monotonic()) != 0.0:
@@ -638,14 +678,11 @@ class MoodPlayer(threading.Thread):
                 if not pending and now >= stroke_end:
                     pending.extend(flap)
                 next_flap = now + random.uniform(4.0, 8.0) * self.tempo
-
-            progress = clamp(1 - (stroke_end - now) / WATCH_WING_STROKE_S, 0.0, 1.0)
-            self.wing_deg = wing_start + (wing_target - wing_start) * progress
             if pending and now >= stroke_end:
-                wing_start, wing_target = self.wing_deg, pending.pop(0)
-                self.bus.write(wing_pos(wing_target), STREAM_SPEED, STREAM_ACC)
-                stroke_end = now + WATCH_WING_STROKE_S
-
+                target = pending.pop(0)
+                travel = target - self.wing_path.end(now)
+                seconds = WATCH_UP_S if travel > 0 else WATCH_DOWN_S
+                stroke_end = now + self.flap_to(target, self.stretch(seconds, None, travel))
             self.step()
             self.tick(v)
 
