@@ -58,9 +58,10 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
 TICK = 0.01               # s between setpoints (100 Hz)
-WING_VMAX = 300           # deg/s, about the servos' top speed at 7.4 V; a faster curve is stretched in time
+WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
+WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
 NECK_VMAX = 300           # deg/s
-STREAM_SPEED = 3400       # speed register while streaming (steps/s, about the servo's top speed)
+STREAM_SPEED = 5120       # speed register while streaming (steps/s, = WING_VMAX): never the brake
 STREAM_ACC = 0            # 0 = no ramp: the servo tracks the streamed curve directly
 TEMPO = 0.5               # multiply every duration and pause (lower = snappier); 0.5 = twice as fast
 SAD_TEMPO = 1.0           # sad keeps its slow pace: slowness is what reads as sad
@@ -240,6 +241,7 @@ class MoodPlayer(threading.Thread):
         self.neck_vel = 0.0        # deg/s, for the following spring
         self.wing_deg = WING_MIN
         self.tempo = TEMPO
+        self.wing_speed = WING_SPEED
         self.changed = threading.Event()
         self.running = True
 
@@ -291,6 +293,8 @@ class MoodPlayer(threading.Thread):
     def stretch(self, seconds, curve, d_wing=0.0, d_neck=0.0):
         """Duration of a move: as asked (times the tempo), but never faster than the servos allow."""
         rate = PEAK.get(curve) or peak_rate(curve)
+        if d_wing:
+            seconds /= self.wing_speed
         return max(seconds * self.tempo, rate * abs(d_wing) / WING_VMAX, rate * abs(d_neck) / NECK_VMAX, TICK)
 
     def move(self, v, seconds, curve=smooth, wing=None, neck=None):
@@ -461,6 +465,7 @@ class MoodPlayer(threading.Thread):
             v = self.version
             self.changed.clear()
             self.tempo = SAD_TEMPO if self.mood == "sad" else TEMPO
+            self.wing_speed = 1.0 if self.mood == "sad" else WING_SPEED
             try:
                 getattr(self, self.mood)(v)
             except Interrupted:

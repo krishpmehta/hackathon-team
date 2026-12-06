@@ -179,9 +179,18 @@ class Motion(unittest.TestCase):
     def test_twice_as_fast(self):
         self.assertEqual(Servos.TEMPO, 0.5)
         p = Servos.MoodPlayer(RecordingBus())
-        self.assertAlmostEqual(p.stretch(0.2, Servos.smooth, d_wing=1.0), 0.1)  # small moves: half the time
+        self.assertAlmostEqual(p.stretch(0.2, Servos.smooth, d_neck=1.0), 0.1)  # small moves: half the time
         self.assertGreaterEqual(p.stretch(0.01, Servos.smooth, d_wing=21.0),    # big ones: the servos' top speed
                                 Servos.PEAK[Servos.smooth] * 21 / Servos.WING_VMAX - 1e-9)
+
+    def test_wings_half_as_fast_again(self):
+        self.assertEqual(Servos.WING_SPEED, 1.5)
+        p = Servos.MoodPlayer(RecordingBus())
+        self.assertAlmostEqual(p.stretch(0.3, Servos.smooth, d_wing=1.0), 0.1)  # 0.3 s x TEMPO / 1.5
+        self.assertAlmostEqual(p.stretch(0.3, Servos.smooth, d_neck=1.0), 0.15) # neck alone unchanged
+        big = p.stretch(0.01, Servos.smooth, d_wing=21.0)                     # full flap: speed cap
+        self.assertAlmostEqual(big, Servos.PEAK[Servos.smooth] * 21 / 450, places=4)
+        self.assertLess(big, Servos.PEAK[Servos.smooth] * 21 / 300 / 1.49)    # 1.5 x the old 300 deg/s cap
 
     def test_speed_is_not_a_trapezoid(self):
         """Acceleration varies within a move: no long stretch of constant speed change."""
