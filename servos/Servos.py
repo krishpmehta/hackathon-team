@@ -73,7 +73,9 @@ HEAD_LEAD_EVERY_S = 0.05  # tell the eyes this often how far the head still has 
 GESTURE_NECK_MIN_S = 0.6  # a gesture's head turn never takes less: the head sways, it does not flick
 GESTURE_NECK_SCALE = 0.6  # gesture head turns at this share of their written size: reactions stay gentle
 GESTURE_RECENTRE_S = 0.5  # a gesture turn cut short by a mood change glides back over this long
-GESTURE_REPEAT_S = (3.0, 6.0)  # s of calm before a lasting happy or angry mood plays its full gesture again
+GESTURE_REPEAT_S = (2.0, 4.0)  # s of calm before a lasting happy or angry mood plays its full gesture again
+MOOD_NECK = {"happy": (0.9, 0.42), "angry": (1.0, 0.36)}  # (share of the written head turn, shortest turn s):
+                          # excited and angry heads move bigger and quicker, still on smooth paths
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
@@ -82,7 +84,7 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 WATCH_UP_S, WATCH_DOWN_S = 0.3, 0.26  # idle wingbeat, before TEMPO and WING_SPEED: a stronger downstroke
 WING_BOUNCE = 2.5         # a stroke ends already turning back: end acceleration = this x travel / T^2
 NECK_BOUNCE = 0.0         # the same for a gesture's head turn (a full cosine stroke would be 4.93)
-MOOD_BOUNCE = {"angry": 1.25, "sad": 0.4}  # angry strokes turn over sharper, sad ones heavier
+MOOD_BOUNCE = {"angry": 1.6, "happy": 1.3, "sad": 0.4}  # angry strokes turn over sharper, sad ones heavier
 SETTLE_S = 0.2            # after a stroke that nothing follows, that turning-back eases out over this long
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
@@ -447,8 +449,9 @@ class MoodPlayer(threading.Thread):
         return T
 
     def turn_gesture(self, angle, seconds):
-        return self.stroke("gesture_path", clamp(angle * GESTURE_NECK_SCALE, -NECK_LIMIT, NECK_LIMIT),
-                           max(seconds, GESTURE_NECK_MIN_S), NECK_BOUNCE)
+        scale, shortest = MOOD_NECK.get(self.mood, (GESTURE_NECK_SCALE, GESTURE_NECK_MIN_S))
+        return self.stroke("gesture_path", clamp(angle * scale, -NECK_LIMIT, NECK_LIMIT),
+                           max(seconds, shortest), NECK_BOUNCE)
 
     def flap_to(self, angle, seconds):
         return self.stroke("wing_path", clamp(angle, WING_MIN, WING_MAX), seconds, WING_BOUNCE)
@@ -643,32 +646,34 @@ class MoodPlayer(threading.Thread):
     def angry_outburst(self, v):
         # An angry bird puffing up. Each stroke turns over into the next (sharper when angry),
         # and the head still follows the person underneath all of it.
-        # 1. bristle: two sharp half-raises, the head jerking left and right with them
-        for side in (-12, 12):
-            self.move(v, 0.08, wing=wing_at(0.5), neck=side)
-            self.move(v, 0.10, wing=wing_at(0.1))
+        # 1. bristle: three sharp half-raises, the head jerking hard left and right with them
+        for side in (-16, 16, -12):
+            self.move(v, 0.07, wing=wing_at(0.6), neck=side)
+            self.move(v, 0.09, wing=wing_at(0.1))
         self.move(v, 0.10, wing=WING_MIN, neck=0)
-        # 2. puff up: the wings rise and hold high, heaving
-        self.move(v, 0.22, wing=wing_at(0.85))
-        self.shudder(v, 0.8, amp=3, hz=3)                   # a slow, heavy heave
-        # 3. the big beat: a wind-up dip, the full stroke up, then a slam down that rebounds
-        self.move(v, 0.12, wing=wing_at(0.6))
-        self.move(v, 0.2, wing=WING_MAX)
-        self.move(v, 0.2, wing=WING_MIN)
-        self.move(v, 0.10, wing=wing_at(0.3))
-        self.move(v, 0.14, wing=WING_MIN)
+        # 2. puff up: the wings rise and hold high, heaving hard
+        self.move(v, 0.18, wing=wing_at(0.9))
+        self.shudder(v, 0.7, amp=4, hz=4)
+        # 3. two big beats: a wind-up dip, the full stroke up, then a slam down that rebounds,
+        #    the head thrusting toward the person's side and back with each
+        for side in (1, -1):
+            self.move(v, 0.10, wing=wing_at(0.6), neck=8 * side)
+            self.move(v, 0.17, wing=WING_MAX, neck=-12 * side)
+            self.move(v, 0.17, wing=WING_MIN)
+        self.move(v, 0.09, wing=wing_at(0.35), neck=0)
+        self.move(v, 0.13, wing=WING_MIN)
 
     def seethe(self, v):
-        # 4. seething: a hard huff every few seconds, sometimes a full angry beat
-        self.pause(random.uniform(1.2, 2.5), v)
+        # 4. seething: a hard huff every second or two, often a full angry beat
+        self.pause(random.uniform(0.8, 1.6), v)
         side = random.choice((-1, 1))
-        if random.random() < 0.3:
-            self.move(v, 0.12, wing=wing_at(0.6), neck=6 * side)
-            self.move(v, 0.2, wing=WING_MAX, neck=-10 * side)
-            self.move(v, 0.2, wing=WING_MIN, neck=0)
+        if random.random() < 0.5:
+            self.move(v, 0.10, wing=wing_at(0.6), neck=8 * side)
+            self.move(v, 0.17, wing=WING_MAX, neck=-12 * side)
+            self.move(v, 0.17, wing=WING_MIN, neck=0)
         else:
-            self.move(v, 0.07, wing=wing_at(0.48), neck=9 * side)
-            self.move(v, 0.14, wing=WING_MIN, neck=0)
+            self.move(v, 0.06, wing=wing_at(0.55), neck=12 * side)
+            self.move(v, 0.12, wing=WING_MIN, neck=0)
 
     def happy(self, v):
         while True:                      # a lasting happiness plays its whole display again
@@ -678,34 +683,40 @@ class MoodPlayer(threading.Thread):
                 self.content(v)
 
     def happy_display(self, v):
-        # four full flaps that get quicker, each with a little pop back from the top;
-        # the head sways from side to side along with them
+        # Excited: six full flaps that get quicker, each turning over at the top, the head
+        # swaying wide from side to side; then a flutter high up and a bouncy landing.
         side = random.choice((-1, 1))
-        for i, (up, down) in enumerate(((0.16, 0.15), (0.14, 0.13), (0.12, 0.12), (0.11, 0.11))):
+        beats = ((0.15, 0.14), (0.13, 0.12), (0.12, 0.11), (0.11, 0.10), (0.10, 0.10), (0.10, 0.10))
+        for i, (up, down) in enumerate(beats):
             # the head sways once per two flaps, so it glides instead of flicking with each beat
-            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side if i % 2 == 0 else None)
+            self.move(v, up, smooth, wing=WING_MAX, neck=20 * side if i % 2 == 0 else None)
             self.move(v, down, smooth, wing=WING_MIN)
             if i % 2:
                 side = -side
-        # bouncy landing, head back to centre with an overshoot
-        self.move(v, 0.12, overshoot, neck=0)
-        self.move(v, 0.10, snap_out, wing=wing_at(0.57))
-        self.move(v, 0.12, smooth, wing=WING_MIN)
-        self.move(v, 0.08, snap_out, wing=wing_at(0.29))
-        self.move(v, 0.10, smooth, wing=WING_MIN)
+        # flutter: quick small beats near the top, like a bird hovering with joy
+        self.move(v, 0.12, wing=wing_at(0.8), neck=0)
+        for _ in range(4):
+            self.move(v, 0.06, wing=WING_MAX)
+            self.move(v, 0.06, wing=wing_at(0.65))
+        # bouncy landing
+        self.move(v, 0.14, wing=WING_MIN)
+        self.move(v, 0.10, wing=wing_at(0.57))
+        self.move(v, 0.12, wing=WING_MIN)
+        self.move(v, 0.08, wing=wing_at(0.29))
+        self.move(v, 0.10, wing=WING_MIN)
 
     def content(self, v):
-        # content: a sway now and then, sometimes with a happy double flap
-        self.pause(random.uniform(1.2, 2.2), v)
+        # content: a sway now and then, often with a happy double flap
+        self.pause(random.uniform(0.9, 1.6), v)
         side = random.choice((-1, 1))
-        if random.random() < 0.4:
+        if random.random() < 0.6:
             for _ in range(2):
-                self.move(v, 0.13, smooth, wing=WING_MAX, neck=10 * side)
-                self.move(v, 0.13, smooth, wing=WING_MIN, neck=-10 * side)
-            self.move(v, 0.2, overshoot, neck=0)
+                self.move(v, 0.12, wing=WING_MAX, neck=12 * side)
+                self.move(v, 0.12, wing=WING_MIN, neck=-12 * side)
+            self.move(v, 0.2, neck=0)
         else:
-            self.move(v, 0.5, smooth, neck=12 * side)
-            self.move(v, 0.5, smooth, neck=0)
+            self.move(v, 0.45, neck=14 * side)
+            self.move(v, 0.45, neck=0)
 
     def idle(self, v):
         # A wingbeat now and then (up, then a stronger downstroke that turns over into a little
