@@ -39,9 +39,10 @@ def servos_socket_path():
 
 
 def face_event(brain, now):
-    """What the eyes show, for the servos: the situation name and the person's x, if any."""
+    """What the eyes show, for the servos: the situation name, the person's x, if any,
+    and which camera reading that x came from (seq), so a repeat is not mistaken for news."""
     x = brain.person[0] if now < brain.person_until else None
-    return {"type": "face", "mode": brain.mode, "x": x}
+    return {"type": "face", "mode": brain.mode, "x": x, "seq": brain.person_seq}
 
 
 def open_socket(path):
@@ -118,9 +119,10 @@ def run_hardware(config, fps, stats, simple=False):
         if stats and brain.mode != shown_mode:
             shown_mode = brain.mode
             print("eyes: now", shown_mode, flush=True)
-        if brain.mode != announced or now >= next_announce:
+        # A new camera reading goes to the servos at once, so the neck reacts without waiting.
+        if (brain.mode, brain.person_seq) != announced or now >= next_announce:
             send(face_event(brain, now), servos_path)  # never blocks; a no-op without the servos
-            announced, next_announce = brain.mode, now + ANNOUNCE_S
+            announced, next_announce = (brain.mode, brain.person_seq), now + ANNOUNCE_S
         watching = brain.mode in ("idle", "tracking")
         key = (watching, *(round(v, 3) for v in pose.astuple()))
         jobs = []

@@ -26,6 +26,7 @@ put the owl by hand in its zero pose (wings at 0 deg, head straight ahead), run
 The zero is kept in ~/.config/owl-servos/zero.json; without one, MID (2048) is zero.
 """
 import argparse
+import collections
 import json
 import math
 import os
@@ -51,10 +52,14 @@ WING_MIN = 5              # deg, rest
 WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
 FOLLOW_NECK_LIMIT = NECK_LIMIT
-FOLLOW_BASE_SPEED = 10    # deg/s for acquisition and returning to centre
-FOLLOW_MAX_SPEED = 32     # deg/s for a fast-moving visitor
-FOLLOW_RATE_TAU = 0.35    # seconds of smoothing for the measured angular velocity
-FOLLOW_DEADBAND = 0.12   # central 12% of the camera image
+FOLLOW_MAX_SPEED = 120    # deg/s while someone is tracked: snaps onto a visitor and keeps up with a brisk walk
+FOLLOW_RETURN_SPEED = 30  # deg/s back to centre once the person has gone
+FOLLOW_RATE_TAU = 0.15    # seconds of smoothing for the person's measured angular velocity
+FOLLOW_DEADBAND = 0.04    # central 4 % of the camera image (about 1.4 deg): no hunting around the centre
+FOLLOW_LATENCY = 0.18     # s from camera frame to servo (detection, eyes relay): x is read against the neck angle then
+FOLLOW_LEAD = 0.15        # s the neck aims ahead along a moving person's path, to make up for that latency
+FOLLOW_HOLD_S = 0.4       # no new reading this long: stop leading and hold where they were last seen
+FOLLOW_LOST_S = 2.0       # nobody this long: back to centre
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
@@ -69,8 +74,7 @@ STREAM_SPEED = 5120       # speed register while streaming (steps/s, = WING_VMAX
 STREAM_ACC = 0            # 0 = no ramp: the servo tracks the streamed curve directly
 TEMPO = 0.5               # multiply every duration and pause (lower = snappier); 0.5 = twice as fast
 SAD_TEMPO = 1.0           # sad keeps its slow pace: slowness is what reads as sad
-FOLLOW_W = 7.0           # rad/s, critically damped tracking spring
-FOLLOW_GAIN = 0.6         # share of the seen offset the neck corrects at once (camera on the head)
+FOLLOW_W = 12.0           # rad/s, critically damped tracking spring (about 0.3 s to close most of a gap); higher hunts if the camera delay is off
 
 SPEED_SLOW = 420          # steps/s, only for the slow move to rest at start and exit
 ACC_NORMAL = 50           # acceleration register (x100 steps/s^2)
@@ -247,6 +251,7 @@ class MoodPlayer(threading.Thread):
         self.version = 0           # bumps on every mood change
         self.target_x = None       # -1..1 or None
         self.target_seq = 0        # bumps on every new target reading
+        self.camera_seq = None     # the eyes' number for the last camera reading, if they send one
         self.neck_deg = 0.0
         self.neck_vel = 0.0        # deg/s, for the following spring
         self.wing_deg = WING_MIN
@@ -268,7 +273,12 @@ class MoodPlayer(threading.Thread):
             self.changed.set()
             print(f"mood -> {mood}")
 
-    def set_target(self, x):
+    def set_target(self, x, seq=None):
+        """A person reading. seq (from the eyes) numbers the camera readings: a repeat of the
+        last one carries no news and is skipped, so a stale x is never read as fresh."""
+        if x is not None and seq is not None and seq == self.camera_seq:
+            return
+        self.camera_seq = seq
         self.target_x = None if x is None else clamp(float(x), -1.0, 1.0)
         self.target_seq += 1
 
@@ -419,45 +429,53 @@ class MoodPlayer(threading.Thread):
         pending = list(flap)
         stroke_end = -math.inf
         wing_start = wing_target = self.wing_deg
-        goal = clamp(self.neck_deg, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        # Neck: aim at the person's bearing in the room. The camera turns with the head, so a
+        # reading x is taken against the neck angle when the frame was shot (FOLLOW_LATENCY ago),
+        # not the angle now; then the neck leads a moving person by FOLLOW_LEAD.
+        aim = clamp(self.neck_deg, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        history = collections.deque()    # (time, neck angle) over the last half second
         last_bearing = None
         angular_rate = 0.0
-        seen_seq, last_seen = -1, -math.inf
+        seen_seq, last_seen, last_present = -1, -math.inf, -math.inf
         next_flap = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
         self.neck_vel = 0.0
         last = time.monotonic()
         while True:
             now = time.monotonic()
             dt, last = min(0.05, now - last), now
+            history.append((now, self.neck_deg))
+            while len(history) > 2 and history[1][0] <= now - 0.5:
+                history.popleft()
             x = self.target_x
+            if x is not None:
+                last_present = now
             if self.target_seq != seen_seq:
                 seen_seq = self.target_seq
                 if x is not None:
                     if now - last_seen > 1.5 and not pending and now >= stroke_end:
                         pending.extend(flap)
-                    # Add the neck angle because the camera turns with the head.
-                    bearing = self.neck_deg + x * CAMERA_HALF_FOV
+                    shot = now - FOLLOW_LATENCY
+                    neck_then = next((n for t, n in reversed(history) if t <= shot), history[0][1])
+                    bearing = neck_then + x * CAMERA_HALF_FOV
                     elapsed = now - last_seen
-                    if last_bearing is None or elapsed > 0.3:
+                    if last_bearing is None or elapsed > FOLLOW_HOLD_S:
                         angular_rate = 0.0
                     elif elapsed > 0:
-                        rate = (bearing - last_bearing) / elapsed
-                        rate = clamp(rate, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
+                        rate = clamp((bearing - last_bearing) / elapsed, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
                         angular_rate += (1 - math.exp(-elapsed / FOLLOW_RATE_TAU)) * (rate - angular_rate)
                     last_bearing = bearing
                     last_seen = now
                     offset = math.copysign(max(0.0, abs(x) - FOLLOW_DEADBAND), x)
-                    goal = clamp(self.neck_deg + offset * CAMERA_HALF_FOV * FOLLOW_GAIN,
-                                 -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
-            speed_limit = min(FOLLOW_MAX_SPEED, FOLLOW_BASE_SPEED + abs(angular_rate))
-            if x is None or now - last_seen > 0.3:
-                last_bearing = None
-                angular_rate = 0.0
-                speed_limit = FOLLOW_BASE_SPEED
-            if now - last_seen >= 2.0:
-                goal = 0.0
-            elif x is None or now - last_seen > 0.3:
-                goal = self.neck_deg
+                    aim = neck_then + offset * CAMERA_HALF_FOV
+            if now - last_present >= FOLLOW_LOST_S:
+                goal, speed_limit = 0.0, FOLLOW_RETURN_SPEED          # gone: settle back to centre
+                last_bearing, angular_rate = None, 0.0
+            elif now - last_seen > FOLLOW_HOLD_S:
+                goal, speed_limit = aim, FOLLOW_MAX_SPEED             # brief dropout: hold where they were
+                last_bearing, angular_rate = None, 0.0
+            else:
+                goal, speed_limit = aim + angular_rate * FOLLOW_LEAD, FOLLOW_MAX_SPEED
+            goal = clamp(goal, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
             if now >= next_flap:
                 if not pending and now >= stroke_end:
                     pending.extend(flap)
@@ -581,13 +599,13 @@ def face_socket_path():
 
 
 def handle_face(player, data):
-    """One datagram from the eyes: {"type": "face", "mode": "tracking", "x": 0.3 | null}."""
+    """One datagram from the eyes: {"type": "face", "mode": "tracking", "x": 0.3 | null, "seq": 17}."""
     try:
         event = json.loads(data)
         if not isinstance(event, dict) or event.get("type") != "face":
             return False
         player.set_mood(face_mood(event.get("mode")))
-        player.set_target(event.get("x"))
+        player.set_target(event.get("x"), event.get("seq"))
         return True
     except (ValueError, TypeError):
         print(f"bad face event: {data[:80]!r}")

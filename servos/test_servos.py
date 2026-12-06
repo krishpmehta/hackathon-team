@@ -33,7 +33,7 @@ class FakePlayer:
     def set_mood(self, mood):
         self.moods.append(mood)
 
-    def set_target(self, x):
+    def set_target(self, x, seq=None):
         self.targets.append(None if x is None else float(x))
 
 
@@ -195,7 +195,7 @@ class Motion(unittest.TestCase):
         self.assertGreater(log[-1][2], 5)                                 # neck turned toward +x
 
     def test_idle_holds_near_center(self):
-        for target in (None, 0.11, -0.11):
+        for target in (None, 0.03, -0.03):                               # inside the deadband
             log = self.play("idle", 1.4, target=target)
             self.assertLess(max(abs(n) for _, _, n in log), 0.1)
 
@@ -252,18 +252,23 @@ class Motion(unittest.TestCase):
         self.assertLessEqual(max(abs(b - a) for a, b in zip(angles, angles[1:])), Servos.FOLLOW_MAX_SPEED * Servos.TICK + 1e-8)
 
     def test_tracks_a_faster_visitors_angular_speed(self):
+        lag = round(Servos.FOLLOW_LATENCY / Servos.TICK)     # the camera reports what it saw this long ago
+
         def track(rate):
             player = Servos.MoodPlayer(RecordingBus())
             tick = 0
+            necks = []
 
             def advance(version):
                 nonlocal tick
                 tick += 1
-                if tick == 200:
+                necks.append(player.neck_deg)
+                if tick == 200:                                  # before 19 deg/s reaches the neck limit
                     raise Servos.Interrupted
-                if tick % 10 == 0:
-                    bearing = rate * tick * Servos.TICK
-                    player.set_target((bearing - player.neck_deg) / Servos.CAMERA_HALF_FOV)
+                if tick % 8 == 0 and tick > lag:                 # about 13 readings a second
+                    shot = tick - lag
+                    bearing = rate * shot * Servos.TICK
+                    player.set_target((bearing - necks[shot - 1]) / Servos.CAMERA_HALF_FOV, tick)
 
             with patch.object(Servos.time, "monotonic", lambda: tick * Servos.TICK):
                 with patch.object(player, "tick", advance), self.assertRaises(Servos.Interrupted):

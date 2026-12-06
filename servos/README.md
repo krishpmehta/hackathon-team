@@ -25,7 +25,7 @@ Every move is streamed to the servos at 100 Hz along a curve, so speed and accel
 | `snap_out` | Cubic, 1 − (1 − t)³: leaves fast, brakes in | Twitches, flicks |
 | `overshoot` | Cubic "back": passes the target by about 5 %, then settles | Head returning to centre after happy |
 | Wing ease | Cosine easing with zero speed at both ends | Quicker wing-only flaps in normal gestures |
-| Spring | Critically damped spring (ω 7 rad/s) | Neck in `idle`: following a person and easing back to centre |
+| Spring | Critically damped spring (ω 12 rad/s) | Neck in `idle`: following a person and easing back to centre |
 | Shudder | Decaying sine | Trembling wings at the top of the angry flap |
 
 `TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. `WING_SPEED` (1.5) makes every wing move another 50 % faster; `sad` keeps 1.0. A move that would exceed `WING_VMAX` (450°/s) or `NECK_VMAX` (300°/s) is stretched in time. 450°/s is 1.5 × the ~300°/s the servos manage at 7.4 V, so full-range flaps ask for more than the servos may deliver: if a flap falls short of the top, lower `WING_VMAX` again. Wing gestures use the full range, 5° to 26°.
@@ -37,7 +37,7 @@ There are four states:
 | `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
 | `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
 | `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from 5° to 26° and back to the calibrated lower endpoint | The neck follows outside the central 12% of the image, with a ±45° target range and a speed cap that rises from 10°/s to 32°/s with the visitor’s estimated angular speed. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `idle` | Watching | One full-speed flap from 5° to 26° and back to the calibrated lower endpoint | The neck aims straight at the person (outside the central 4 % of the image), within ±45° and up to 120°/s. Each camera reading is taken against the neck angle 0.18 s earlier, when the frame was shot, and the neck leads a moving person by 0.15 s of their measured angular speed. With no new reading for 0.4 s it holds where they were last seen; it eases to centre at 30°/s after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 

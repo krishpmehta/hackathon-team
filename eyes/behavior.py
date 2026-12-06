@@ -86,6 +86,7 @@ class Behavior:
         self.mood = None             # (name, until) for the current reply
         self.person_until = -1.0
         self.person = (0.0, 0.0)
+        self.person_seq = 0          # counts camera readings, so the servos can tell a new one from a repeat
         self.greet_until = -1.0
         self.last_greet = -math.inf
         self.blink_start, self.blink_len = -1.0, BLINK_S
@@ -123,6 +124,7 @@ class Behavior:
                 self.last_greet = now
             self.person_until = now + _secs(event, "for_s", PERSON_STALE_S)
             self.person = (_clamp(event.get("x", 0.0)), _clamp(event.get("y", 0.0)))
+            self.person_seq += 1
         elif kind == "mood":
             if event.get("mood") in MOOD_POSES:
                 self.mood = (event["mood"], now + _secs(event, "for_s", MOOD_TTL))
