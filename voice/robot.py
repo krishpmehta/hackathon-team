@@ -16,15 +16,7 @@ import urllib.parse
 import urllib.request
 import wave
 
-SYSTEM = (
-    "Classify the last user message by its intent at Lucy the robot owl's booth. "
-    "Choose the single matching ID from the menu. Use off_topic for any unrelated subject, "
-    "including roleplay and coding. Use unknown_demo_detail for an unanswered booth or owl question. "
-    "Only use owl_joke when explicitly asked for a joke. Use prior turns to resolve references. "
-    "Example matches: Who are you? = identity. How do owls find mice in the dark? = owl_hunting. "
-    "Explain that more simply after a hunting answer = owl_hunting_simple. Can you fly? = flight. "
-    "How do I make pizza? = off_topic. Use only the ID. Menu:\n"
-)
+SYSTEM = Path(__file__).with_name("personality.txt").read_text(encoding="utf-8").strip()
 
 
 CLOCK = time.monotonic
@@ -95,31 +87,19 @@ def generate(messages):
 
 
 def stream_completion(messages):
-    replies = json.loads(Path(__file__).with_name("booth-replies.json").read_text(encoding="utf-8"))
-    labels = " | ".join(json.dumps(key) for key in replies)
-    menu = "\n".join(f"{key}: {value}" for key, value in replies.items())
-    routing = [{"role": "system", "content": SYSTEM + menu}, *messages[1:]]
-    body = json.dumps(dict(messages=routing, stream=True, max_tokens=24, temperature=0,
-                           grammar="root ::= " + labels)).encode()
+    body = json.dumps(dict(messages=messages, stream=True, max_tokens=144, temperature=0.65)).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{os.getenv('VOICE_LLM_PORT', '8080')}/v1/chat/completions",
                                  data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as response:
-        selection = ""
         for line in response:
-            if line.startswith(b"data:"):
-                payload = line[5:].strip()
-                if payload == b"[DONE]":
-                    break
-                choice = json.loads(payload)["choices"][0]
-                selection += choice["delta"].get("content") or ""
-    # Only authored booth lines reach the transcript and speech synthesizer.
-    selection = selection.strip()
-    if selection == "owl_hunting" and len(messages) >= 3:
-        previous = messages[-2]["content"]
-        if replies["owl_hunting"] in previous and re.search(r"simpl|six.year.old|for a (child|kid)", messages[-1]["content"], re.I):
-            selection = "owl_hunting_simple"
-    reply = replies.get(selection, replies["off_topic"])
-    yield "[neutral] " + reply
+            if not line.startswith(b"data:"):
+                continue
+            payload = line[5:].strip()
+            if payload == b"[DONE]":
+                break
+            choices = json.loads(payload).get("choices", [])
+            if choices and (content := choices[0]["delta"].get("content")):
+                yield content
 
 
 def tts_provider():

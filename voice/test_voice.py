@@ -32,16 +32,24 @@ class ConversationTests(unittest.TestCase):
             self.assertEqual(list(robot.generate(messages)), ["ok"])
         self.assertEqual(ask.call_args.args[0], [messages[0], messages[-1]])
 
-    def test_only_approved_replies_are_spoken(self):
+    def test_character_prompt_and_open_reply_stream(self):
         import json
-        messages = [{"role": "system", "content": "Lucy"}, {"role": "user", "content": "hello"}]
-        for output, expected in [("identity", "I'm Lucy"), ("invented speech", "outside my little patch")]:
-            payload = json.dumps({"choices": [{"delta": {"content": output}}]})
-            stream = io.BytesIO(("data: " + payload + "\n" + "data: [DONE]\n").encode())
-            with patch.object(robot.urllib.request, "urlopen", return_value=stream):
-                reply = "".join(robot.stream_completion(messages))
-            self.assertIn(expected, reply)
-            self.assertNotIn("invented speech", reply)
+        self.assertIn("You are Lucy", robot.SYSTEM)
+        messages = [{"role": "system", "content": robot.SYSTEM},
+                    {"role": "user", "content": "What's a good pancake topping?"}]
+        chunks = ["[curious] ", "Lemon and sugar.", " Blueberries work too."]
+        lines = [b'data: {"choices":[]}' + b"\n"]
+        for chunk in chunks:
+            payload = json.dumps({"choices": [{"delta": {"content": chunk}}]})
+            lines.append(f"data: {payload}\n".encode())
+        lines.append(b"data: [DONE]\n")
+
+        with patch.object(robot.urllib.request, "urlopen", return_value=io.BytesIO(b"".join(lines))) as request:
+            self.assertEqual(list(robot.stream_completion(messages)), chunks)
+        body = json.loads(request.call_args.args[0].data)
+        self.assertEqual(body["messages"], messages)
+        self.assertTrue(body["stream"])
+        self.assertNotIn("grammar", body)
 
     def test_silence(self):
         self.assertFalse(robot.has_audio(clip(0)))

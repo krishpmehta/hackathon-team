@@ -43,9 +43,7 @@ systemctl --user restart pi-voice.service
 
 The voice-only command preserves the existing API key, pairing code, and other settings. For first-time setup, run `python3 configure.py` to enter both the key and voice ID. The speech model is ElevenLabs Flash v2.5.
 
-Lucy chooses a reply ID for each visitor question. Only lines in [booth-replies.json](booth-replies.json) are sent to speech. Edit that file alongside the Pi’s robot.py to change her spoken repertoire.
-
-[Lucy’s character guide](personality.txt) describes her identity, topics, and tone. The spoken lines in the reply list implement that guide. To change what visitors hear, edit the reply list. Each key names a visitor intent and each value contains the exact spoken answer. The phone-camera greeting is defined separately in phone.py.
+[Lucy’s character guide](personality.txt) is the local model’s system prompt. It defines her personality, the facts she knows about her body, and how she talks to visitors. Lucy can discuss everyday topics and follow up on the conversation. Edit the guide and restart the voice service to load a revised personality. The phone-camera greeting is defined separately in phone.py.
 
 The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. Speech starts at an opening clause or after six complete words in a longer opening. Later sentences are queued in order while the model continues writing. The phone schedules incoming audio immediately and keeps the full reply for replay. Set `VOICE_EARLY_CLAUSE=0` to restore sentence-based opening phrases.
 
@@ -57,7 +55,7 @@ From this checkout on the Mac, copy the voice directory. These commands assume k
 
 ```sh
 ssh bird@100.101.144.87 'mkdir -p ~/pi-voice'
-scp voice/*.py voice/*.sh voice/*.js voice/booth-replies.json voice/phone.html bird@100.101.144.87:~/pi-voice/
+scp voice/*.py voice/*.sh voice/*.js voice/personality.txt voice/phone.html bird@100.101.144.87:~/pi-voice/
 ```
 
 Then run on the Pi:
@@ -89,7 +87,7 @@ ssh -N -L 8765:127.0.0.1:8765 bird@100.101.144.87
 
 ## Acceptance run
 
-1. Ask “How do owls find mice in the dark?” and then “Explain that more simply.” Listen for the simpler hunting explanation. Ask for a pancake recipe and listen for the booth redirect.
+1. Ask “How do owls find mice in the dark?” and then “Explain that more simply.” Listen for the simpler hunting explanation. Ask for a pancake topping and then say you are out of lemons. Listen for a direct suggestion and a follow-up that uses that detail.
 2. Ask five short questions with the models warm. The page shows upload plus acknowledgement, transcription, time to the first generated phrase, and time from finishing recording to scheduled playback. Record the displayed five-turn median and slowest time. Device and Bluetooth playback buffers can add audible delay.
 3. Try a silent turn and another question. For an ElevenLabs failure, verify the reply text stays visible, the voice error appears, and recording is available again.
 
