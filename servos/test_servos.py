@@ -11,6 +11,7 @@ import threading
 import time
 import types
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -45,8 +46,8 @@ class FaceMood(unittest.TestCase):
     def test_emotions_match(self):
         cases = {
             "idle": "idle",                                           # nobody there
-            "happy": "happy", "speaking happy": "happy", "after happy": "happy", "drive excited": "happy",
-            "angry": "angry", "speaking annoyed": "angry", "after annoyed": "angry", "drive angry": "angry",
+            "happy": "happy", "speaking happy": "happy", "after happy": "happy", "drive excited": "idle",
+            "angry": "idle", "speaking annoyed": "angry", "after annoyed": "angry", "drive angry": "angry",
             # the null state: everything else
             "greet": "idle", "tracking": "idle", "listening": "idle", "thinking": "idle", "speaking": "idle",
             "speaking sad": "idle", "speaking curious": "idle", "after neutral": "idle", "drive focused": "idle",
@@ -78,9 +79,9 @@ class FaceMood(unittest.TestCase):
         self.assertEqual(show(), "idle")                                                    # nobody
         self.assertEqual(show({"type": "person", "present": True, "x": 0.4}), "idle")      # greet
         self.assertEqual(show(dt=1.5), "idle")                                            # tracking
-        self.assertEqual(show({"type": "phone", "seen": True}), "angry")
+        self.assertEqual(show({"type": "phone", "seen": True}), "idle")
         self.assertEqual(show({"type": "pat"}), "happy")
-        self.assertEqual(show({"type": "drive", "mood": "excited"}), "happy")
+        self.assertEqual(show({"type": "drive", "mood": "excited"}), "idle")
         self.assertEqual(show({"type": "drive", "mood": "none"}), "happy")                 # pat still on
         self.assertEqual(show(dt=2.5), "idle")                                             # all expired
 
@@ -190,7 +191,7 @@ class Motion(unittest.TestCase):
     def test_idle_follows(self):
         log = self.play("idle", 2.0, target=0.5)
         speeds = self.check(log, Servos.FOLLOW_NECK_LIMIT, streamed_wings=False)
-        self.assertLessEqual(max(n for _, n in speeds), 21.5)
+        self.assertLessEqual(max(n for _, n in speeds), Servos.FOLLOW_MAX_SPEED * 1.1)
         self.assertGreater(log[-1][2], 5)                                 # neck turned toward +x
 
     def test_idle_holds_near_center(self):
@@ -215,22 +216,63 @@ class Motion(unittest.TestCase):
 
         start = keep_target(1.0, 1.9)
         after_gap = keep_target(None, 0.35)
-        after_crossing = keep_target(-1.0, 1.5)
+        after_crossing = keep_target(-1.0, 4.0)
         self.assertGreater(start, 5)
-        self.assertGreaterEqual(after_gap, start - 0.1)
+        self.assertAlmostEqual(after_gap, start, delta=0.25)
         self.assertLess(after_crossing, -5)
         speeds = self.check(bus.log[1:], Servos.FOLLOW_NECK_LIMIT, streamed_wings=False)
-        self.assertLessEqual(max(n for _, n in speeds), 21.5)
+        self.assertLessEqual(max(n for _, n in speeds), Servos.FOLLOW_MAX_SPEED * 1.1)
 
-    def test_follow_step_stays_within_speed_limit(self):
-        player = Servos.MoodPlayer(RecordingBus())
-        for _ in range(150):
-            previous = player.neck_deg
-            player.neck_deg = player.follow(10.0, Servos.TICK)
-            self.assertGreaterEqual(player.neck_deg, previous)
-            self.assertLessEqual(player.neck_deg - previous, 20 * Servos.TICK + 1e-9)
-            self.assertLessEqual(player.neck_deg, 10.0)
-        self.assertAlmostEqual(player.neck_deg, 10.0, places=1)
+    def test_demo_follow_through_reactions_and_loss(self):
+        bus = RecordingBus()
+        player = Servos.MoodPlayer(bus)
+        tick = 0
+
+        def advance(version):
+            nonlocal tick
+            tick += 1
+            if tick == 2300:
+                raise Servos.Interrupted
+            if tick % 10 == 0:
+                mode = "drive excited" if tick < 300 else "angry" if tick < 600 else "tracking"
+                x = 1 if tick < 600 else -1 if tick < 1600 else None
+                Servos.handle_face(player, json.dumps({"type": "face", "mode": mode, "x": x}))
+                self.assertEqual(player.version, version)
+
+        with patch.object(Servos.time, "monotonic", lambda: tick * Servos.TICK):
+            with patch.object(player, "tick", advance), self.assertRaises(Servos.Interrupted):
+                player.idle(player.version)
+
+        angles = [p[Servos.NECK] for p, _, _ in bus.packets if Servos.NECK in p]
+        angles = [(p - Servos.MID) / (Servos.NECK_DIR * Servos.STEPS_PER_DEG) for p in angles]
+        self.assertAlmostEqual(angles[599], 45, places=1)
+        self.assertAlmostEqual(angles[1599], -45, places=1)
+        self.assertAlmostEqual(angles[1789], angles[1599], places=2)
+        self.assertAlmostEqual(angles[-1], 0, places=1)
+        self.assertLessEqual(max(abs(b - a) for a, b in zip(angles, angles[1:])), Servos.FOLLOW_MAX_SPEED * Servos.TICK + 1e-8)
+
+    def test_tracks_a_faster_visitors_angular_speed(self):
+        def track(rate):
+            player = Servos.MoodPlayer(RecordingBus())
+            tick = 0
+
+            def advance(version):
+                nonlocal tick
+                tick += 1
+                if tick == 200:
+                    raise Servos.Interrupted
+                if tick % 10 == 0:
+                    bearing = rate * tick * Servos.TICK
+                    player.set_target((bearing - player.neck_deg) / Servos.CAMERA_HALF_FOV)
+
+            with patch.object(Servos.time, "monotonic", lambda: tick * Servos.TICK):
+                with patch.object(player, "tick", advance), self.assertRaises(Servos.Interrupted):
+                    player.idle(player.version)
+            return player.neck_vel
+
+        for sign in (-1, 1):
+            self.assertAlmostEqual(track(sign * 5), sign * 5, delta=2)
+            self.assertAlmostEqual(track(sign * 19), sign * 19, delta=3)
 
     def test_sad(self):
         log = self.play("sad", 4.0)
@@ -248,7 +290,7 @@ class Motion(unittest.TestCase):
     def test_twice_as_fast(self):
         self.assertEqual(Servos.TEMPO, 0.5)
         p = Servos.MoodPlayer(RecordingBus())
-        self.assertAlmostEqual(p.stretch(0.2, Servos.smooth, d_wing=1.0), 0.1)  # small moves: half the time
+        self.assertAlmostEqual(p.stretch(0.2, Servos.smooth, d_neck=1.0), 0.1)  # small moves: half the time
         self.assertGreaterEqual(p.stretch(0.01, Servos.smooth, d_wing=21.0),    # big ones: the servos' top speed
                                 Servos.PEAK[Servos.smooth] * 21 / Servos.WING_VMAX - 1e-9)
 

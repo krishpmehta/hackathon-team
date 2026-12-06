@@ -26,22 +26,33 @@ class BehaviorTests(unittest.TestCase):
     def test_idle_without_events(self):
         self.assertEqual(brain().situation(5)[0], "idle")
 
-    def test_simple_glance_stays_near_tracking_gaze(self):
+    def test_simple_glances_only_when_idle(self):
         b = Behavior(rng=random.Random(0), simple=True)
         b.next_glance = 5
         target = Pose(gx=0.4)
-        glance = b._with_glance(5, "tracking", target)
+        self.assertEqual(b._with_glance(5, "tracking", target), target)
+        b.next_glance = 5
+        glance = b._with_glance(5, "idle", target)
         self.assertGreater(abs(glance.gx - target.gx), 0)
         self.assertLessEqual(abs(glance.gx - target.gx), 0.25)
         ended = b.glance[0]
-        self.assertEqual(b._with_glance(ended, "tracking", target), target)
+        self.assertEqual(b._with_glance(ended, "idle", target), target)
         self.assertGreaterEqual(b.next_glance, ended + 4)
 
     def test_simple_tracking_eases_horizontal_gaze(self):
         b = Behavior(rng=random.Random(0), simple=True)
         person(b, 0, x=1)
         pose = b.update(0.25)
-        self.assertAlmostEqual(pose.gx, 0.75 * (1 - math.exp(-1)))
+        self.assertAlmostEqual(pose.gx, -0.75 * (1 - math.exp(-1)))
+
+    def test_tracking_pupils_follow_through_reactions(self):
+        for x in (-0.8, 0.8):
+            b = Behavior(simple=True)
+            person(b, 0, x=x)
+            for t, event in [(0.1, {"type": "close"}), (0.2, {"type": "phone", "seen": True})]:
+                b.handle(event, t)
+                self.assertLess(b.update(t).gx * x, 0)
+                self.assertAlmostEqual(b.situation(t)[1].gx, -0.75 * x)
 
     def test_simple_mode_prioritizes_phone_then_close_then_watching(self):
         b = Behavior(simple=True)

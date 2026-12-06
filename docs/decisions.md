@@ -2,7 +2,7 @@
 
 Newest first. One line each: time · decision · why.
 
-- [2026-12-06] · Normal watching uses smaller eye glances and slower gaze changes. The neck corrects outside the central 12% of the camera image, with a ±10° target range and a 20°/s cap.
+- [2026-12-06] · While tracking, the pupils point toward the visitor. Side glances resume when idle. The neck corrects outside the central 12% of the camera image, with a ±45° target range and a 10–32°/s adaptive cap based on the change in visitor bearing, including head rotation. Close-up sparkles and phone glare use the same neck controller so neither interrupts following.
 
 - [2026-12-06] · Trigger the sparkly eyes at a measured 80 cm or closer. Rearm at 95 cm and require a valid depth reading.
 

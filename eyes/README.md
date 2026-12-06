@@ -4,7 +4,7 @@ One daemon drives Lucy’s two animated [eye displays](../docs/eye-displays.md) 
 
 | Reaction | What Lucy does |
 |---|---|
-| Watching | Follows the tracked visitor with a 250 ms gaze smoothing time constant, blinks, and makes small left or right glances after pauses of 4–7 seconds. Without a visitor, she still blinks and glances. |
+| Watching | Follows the tracked visitor with a 250 ms gaze smoothing time constant, and blinks. The pupils keep pointing toward the visitor during sparkle and glare reactions. When idle, Lucy glances left or right after pauses of 4–7 seconds. |
 | Phone glare | When the camera detects someone holding a phone, her irises turn red and she squints. This takes priority. |
 | Close-up sparkle | At 80 cm or closer, her eyes widen and sparkle for four seconds. Step back to 95 cm to trigger it again. |
 

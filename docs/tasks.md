@@ -2,6 +2,7 @@
 
 Format: `- [ ] task · owner · branch`. Claim before you start; tick when merged. Chunks of 1–2 hours.
 
+- [x] Follow visitors through ±45° at an adaptive pace during watching, sparkles and phone glare · servos · main
 - [x] Record the project brief and demo · docs · main
 - [ ] Add official challenge name and judging criteria · team · main
 - [x] Document target architecture and current integration gaps · docs · main

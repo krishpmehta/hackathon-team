@@ -43,8 +43,10 @@ NECK_DIR = +1             # flip to -1 if the head turns the wrong way when foll
 WING_MIN = 5              # deg, rest
 WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
-FOLLOW_NECK_LIMIT = 10    # degrees to either side during normal watching
-FOLLOW_NECK_SPEED = 20    # degrees per second during normal watching
+FOLLOW_NECK_LIMIT = NECK_LIMIT
+FOLLOW_BASE_SPEED = 10    # deg/s for acquisition and returning to centre
+FOLLOW_MAX_SPEED = 32     # deg/s for a fast-moving visitor
+FOLLOW_RATE_TAU = 0.35    # seconds of smoothing for the measured angular velocity
 FOLLOW_DEADBAND = 0.12   # central 12% of the camera image
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
@@ -263,13 +265,13 @@ class MoodPlayer(threading.Thread):
             self.tick(v)
         self.pose(centre, self.neck_deg)
 
-    def follow(self, goal, dt):
+    def follow(self, goal, dt, speed_limit):
         """Move toward the tracking goal without crossing it."""
         error = goal - self.neck_deg
         if self.neck_vel * error < 0:
             self.neck_vel = 0.0
         acceleration = FOLLOW_W ** 2 * error - 2 * FOLLOW_W * self.neck_vel
-        self.neck_vel = clamp(self.neck_vel + acceleration * dt, -FOLLOW_NECK_SPEED, FOLLOW_NECK_SPEED)
+        self.neck_vel = clamp(self.neck_vel + acceleration * dt, -speed_limit, speed_limit)
         step = self.neck_vel * dt
         if error == 0 or (step * error > 0 and abs(step) >= abs(error)):
             self.neck_vel = 0.0
@@ -344,6 +346,8 @@ class MoodPlayer(threading.Thread):
         stroke_end = -math.inf
         wing_start = wing_target = self.wing_deg
         goal = clamp(self.neck_deg, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        last_bearing = None
+        angular_rate = 0.0
         seen_seq, last_seen = -1, -math.inf
         next_flap = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
         self.neck_vel = 0.0
@@ -357,12 +361,29 @@ class MoodPlayer(threading.Thread):
                 if x is not None:
                     if now - last_seen > 1.5 and not pending and now >= stroke_end:
                         pending.extend(flap)
+                    # Add the neck angle because the camera turns with the head.
+                    bearing = self.neck_deg + x * CAMERA_HALF_FOV
+                    elapsed = now - last_seen
+                    if last_bearing is None or elapsed > 0.3:
+                        angular_rate = 0.0
+                    elif elapsed > 0:
+                        rate = (bearing - last_bearing) / elapsed
+                        rate = clamp(rate, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
+                        angular_rate += (1 - math.exp(-elapsed / FOLLOW_RATE_TAU)) * (rate - angular_rate)
+                    last_bearing = bearing
                     last_seen = now
                     offset = math.copysign(max(0.0, abs(x) - FOLLOW_DEADBAND), x)
                     goal = clamp(self.neck_deg + offset * CAMERA_HALF_FOV * FOLLOW_GAIN,
                                  -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+            speed_limit = min(FOLLOW_MAX_SPEED, FOLLOW_BASE_SPEED + abs(angular_rate))
+            if x is None or now - last_seen > 0.3:
+                last_bearing = None
+                angular_rate = 0.0
+                speed_limit = FOLLOW_BASE_SPEED
             if now - last_seen >= 2.0:
                 goal = 0.0
+            elif x is None or now - last_seen > 0.3:
+                goal = self.neck_deg
             if now >= next_flap:
                 if not pending and now >= stroke_end:
                     pending.extend(flap)
@@ -375,7 +396,7 @@ class MoodPlayer(threading.Thread):
                 self.bus.write(wing_pos(wing_target), STREAM_SPEED, STREAM_ACC)
                 stroke_end = now + WATCH_WING_STROKE_S
 
-            self.neck_deg = clamp(self.follow(goal, dt), -NECK_LIMIT, NECK_LIMIT)
+            self.neck_deg = clamp(self.follow(goal, dt, speed_limit), -NECK_LIMIT, NECK_LIMIT)
             self.bus.write(neck_pos(self.neck_deg), STREAM_SPEED, STREAM_ACC)
             self.tick(v)
 
@@ -457,10 +478,10 @@ def run_keyboard(player):
 FACE_MOODS = {
     "idle": "idle",            # keep the neck centered when nobody is there
     "happy": "happy",          # pat: happy crescents
-    "angry": "angry",          # phone glare
+    "angry": "idle",           # keep following through the phone glare
 }
 REPLY_MOODS = {"happy": "happy", "annoyed": "angry"}
-DRIVE_MOODS = {"angry": "angry", "excited": "happy"}
+DRIVE_MOODS = {"angry": "angry", "excited": "idle"}
 FACE_STALE_S = 2.0         # no word from the eyes this long -> idle (null state)
 
 

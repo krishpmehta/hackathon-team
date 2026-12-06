@@ -37,7 +37,7 @@ There are four states:
 | `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
 | `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
 | `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from 10° to 26° and back | The neck follows outside the central 12% of the image, with a ±10° target range and a 20°/s speed cap. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `idle` | Watching | One full-speed flap from 10° to 26° and back | The neck follows outside the central 12% of the image, with a ±45° target range and a speed cap that rises from 10°/s to 32°/s with the visitor’s estimated angular speed. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
@@ -52,8 +52,8 @@ What the owl does in each situation the eyes can show. The eyes decide the situa
 | Nobody (eyes `idle`) | Calm blinks and small glances | `idle`: the neck eases to centre |
 | Pat (`happy`, 1.5 s) | Lower lids rise into happy crescents, then a slow blink | `happy`: quickening flaps, head wiggle, bouncy landing |
 | Speaking or just spoke, happy reply | Happily curved lower lids | `happy` |
-| Mood `drive excited` (head daemon) | Wide, happily curved, sparkling, pulsing pupils | `happy` |
-| Phone raised (`angry`) | Inner upper-lid corners drop toward the beak, direct stare, no blinking | `angry`: twitches, accelerating flap, shudder, slam, then huffs |
+| Close visitor or `drive excited` | Wide, happily curved, sparkling, pulsing pupils | `idle`: neck continues tracking |
+| Phone raised (`angry`) | Inner upper-lid corners drop toward the beak, direct stare, no blinking | `idle`: neck continues tracking |
 | Speaking or just spoke, annoyed reply | Narrowed, inner corners angled down | `angry` |
 | Mood `drive angry` (head daemon) | Narrowed, inner corners down toward the beak, no blinking | `angry` |
 | Someone arrives (`greet`, 1 s) | Widen once in greeting | `idle`: hello flap; the neck turns to them |
@@ -69,7 +69,7 @@ What the owl does in each situation the eyes can show. The eyes decide the situa
 
 ## Follow the face (`--face`)
 
-With `--face`, the servos take their mood from the eyes instead of MQTT, so wings and neck always match the face. `eyes/eyesd.py` sends what it shows every 0.1 s and on every change: `{"type": "face", "mode": "tracking", "x": 0.3}` to `$XDG_RUNTIME_DIR/owl-servos.sock` (override with `OWL_SERVOS_SOCK`). `x` is the person's position, or `null` when nobody is tracked. The eyes' expressions do not change.
+With `--face`, the servos take their mood from the eyes instead of MQTT, with continuous tracking during proximity and phone reactions. `eyes/eyesd.py` sends what it shows every 0.1 s and on every change: `{"type": "face", "mode": "tracking", "x": 0.3}` to `$XDG_RUNTIME_DIR/owl-servos.sock` (override with `OWL_SERVOS_SOCK`). `x` is the person's position, or `null` when nobody is tracked. The eyes' expressions do not change.
 
 The [Reactions](#reactions) table shows the mapping. An unknown mode maps to `idle`. `face_mood()` in `Servos.py` holds the mapping.
 

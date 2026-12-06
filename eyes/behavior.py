@@ -146,13 +146,18 @@ class Behavior:
         """Name of the highest-priority active situation and its target pose."""
         if self.simple:
             if now < self.phone_until:
-                return "angry", POSES["angry"]
-            if now < self.close_until:
-                return "drive excited", DRIVE_POSES["excited"]
+                mode, pose = "angry", POSES["angry"]
+            elif now < self.close_until:
+                mode, pose = "drive excited", DRIVE_POSES["excited"]
+            elif now < self.person_until:
+                mode, pose = "tracking", POSES["attentive"]
+            else:
+                return "idle", POSES["idle"]
             if now < self.person_until:
                 gx, gy = self.person
-                return "tracking", _with(POSES["attentive"], gx=SIMPLE_TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
-            return "idle", POSES["idle"]
+                # A visitor on Lucy's right appears on the left of her front-facing displays.
+                pose = _with(pose, gx=-SIMPLE_TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
+            return mode, pose
         if self.voice_next and now >= self.voice_next[1]:
             self.voice, self.voice_next = self.voice_next, None
         if self.voice and now >= self.voice[2]:
@@ -182,7 +187,7 @@ class Behavior:
     def _with_glance(self, now, mode, target):
         """Overlay a short sideways look on the current active expression."""
         if self.simple:
-            glance_allowed = mode in ("idle", "tracking")
+            glance_allowed = mode == "idle"
         else:
             glance_allowed = (mode not in ("idle", "angry", "drive angry")
                               and now >= self.phone_until)
@@ -219,7 +224,7 @@ class Behavior:
         target = self._with_glance(now, mode, target)
         alpha = 1 - math.exp(-dt * SPEED.get(mode, DEFAULT_SPEED))
         pose = self.pose.eased(target, alpha)
-        if self.simple and mode in ("idle", "tracking"):
+        if self.simple:
             gaze_alpha = 1 - math.exp(-dt / SIMPLE_GAZE_TAU)
             pose = _with(pose, gx=self.pose.gx + gaze_alpha * (target.gx - self.pose.gx),
                          gy=self.pose.gy + gaze_alpha * (target.gy - self.pose.gy))
