@@ -101,7 +101,8 @@ class Bus:
         for sid in (LEFT_WING, NECK, RIGHT_WING):
             if self.pkt.ping(self.port, sid)[1] != COMM_SUCCESS:
                 print(f"WARNING: servo ID {sid} not answering")
-            self.pkt.write1ByteTxRx(self.port, sid, ADDR_TORQUE_ENABLE, 1 if torque else 0)
+            if torque is not None:                         # None: leave torque as it is
+                self.pkt.write1ByteTxRx(self.port, sid, ADDR_TORQUE_ENABLE, 1 if torque else 0)
 
     def write(self, positions, speed, acc):
         with self.lock:
@@ -168,8 +169,8 @@ def load_zero(path=ZERO_FILE):
 
 
 def set_zero(port, path=ZERO_FILE):
-    """Read where the servos are now (torque stays off) and save it as the zero position."""
-    bus = Bus(port, torque=False)
+    """Read where the servos are now (torque untouched, so a held pose stays put) and save it as zero."""
+    bus = Bus(port, torque=None)
     try:
         now = bus.read_positions()
     finally:
