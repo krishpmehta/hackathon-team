@@ -6,7 +6,7 @@ import unittest
 
 from PIL import Image, ImageChops
 
-from behavior import Behavior, PAT_S
+from behavior import Behavior, PAT_S, TRACK_GAIN
 import client
 import eyesd
 from render import EyeRenderer, Pose
@@ -100,31 +100,52 @@ class BehaviorTests(unittest.TestCase):
         b.handle({"type": "mood", "mood": "furious"}, 7)              # unknown moods are ignored
         self.assertEqual(b.situation(7.2)[0], "speaking")
 
-    def test_glances_vary_during_tracking_but_not_idle(self):
+    def test_eyes_stay_on_the_person_while_tracking(self):
         b = brain()
-        directions = set()
         for frame in range(20 * 60):
             now = frame / 20
             if frame < 20 * 45 and frame % 20 == 0:
                 b.handle({"type": "person", "present": True, "x": 0.4}, now)
             if frame == 20 * 45:
                 b.handle({"type": "person", "present": False}, now)
-            pose = b.update(now)
-            if frame >= 20 * 45:
-                self.assertIsNone(b.glance)
-            elif pose.gx <= -0.5 or pose.gx >= 0.5:
-                directions.add(pose.gx > 0)
-        self.assertEqual(directions, {True, False})
+            b.update(now)
+            self.assertIsNone(b.glance)                                   # no looking away
+            if 20 * 5 <= frame < 20 * 45:
+                self.assertAlmostEqual(b.pose.gx, TRACK_GAIN * 0.4, places=2)
         self.assertAlmostEqual(b.pose.gx, 0.0)
 
+    def test_every_expression_looks_at_the_person(self):
+        person = {"type": "person", "present": True, "x": -0.5, "y": 0.2}
+        b = brain()
+        for event, mode in (({"type": "pat"}, "happy"), ({"type": "phone", "seen": True}, "angry"),
+                            ({"type": "voice", "state": "listening"}, "listening")):
+            b = brain()
+            b.handle(person, 0)
+            b.handle(event, 0)
+            got, pose = b.situation(0.1)
+            self.assertEqual(got, mode)
+            self.assertAlmostEqual(pose.gx, TRACK_GAIN * -0.5)
+            self.assertAlmostEqual(pose.gy, TRACK_GAIN * 0.2)
+        s = Behavior(now=0.0, rng=random.Random(1), simple=True)
+        for event, mode in (({"type": "phone", "seen": True}, "angry"), ({"type": "close"}, "drive excited")):
+            s = Behavior(now=0.0, rng=random.Random(1), simple=True)
+            s.handle(person, 0)
+            s.handle(event, 0)
+            got, pose = s.situation(0.1)
+            self.assertEqual(got, mode)
+            self.assertAlmostEqual(pose.gx, TRACK_GAIN * -0.5)
+        s.handle({"type": "person", "present": False}, 0.2)
+        self.assertEqual(s.situation(0.3)[1].gx, 0.0)                     # nobody: gaze centred
+
     def test_random_glances_reach_farther_and_favor_viewers_right(self):
+        """With nobody tracked, the eyes still glance about while thinking."""
         b = brain()
         looks = [[], []]
         previous = None
         for frame in range(20 * 240):
             now = frame / 20
-            if frame % 20 == 0:
-                b.handle({"type": "person", "present": True}, now)
+            if frame % (20 * 100) == 0:
+                b.handle({"type": "voice", "state": "thinking"}, now)
             b.update(now)
             if b.glance and b.glance != previous:
                 gx = b.glance[1]

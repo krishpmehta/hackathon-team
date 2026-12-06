@@ -18,11 +18,18 @@ Run:
   python Servos.py                 normal mode: MQTT broker on localhost
   python Servos.py --face --port /dev/ttyACM0   (on the Pi) follow the eyes
   python Servos.py --port /dev/ttyACM0   (on the Pi)
+  python Servos.py --set-zero --port ...   save where the owl is now as its zero position
+
+Zero position: before each test session, stop the service (the servos go limp),
+put the owl by hand in its zero pose (wings at 0 deg, head straight ahead), run
+--set-zero, start the service again. Every angle below counts from that pose.
+The zero is kept in ~/.config/owl-servos/zero.json; without one, MID (2048) is zero.
 """
 import argparse
 import json
 import math
 import os
+import pathlib
 import random
 import signal
 import socket
@@ -51,9 +58,10 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
 TICK = 0.01               # s between setpoints (100 Hz)
-WING_VMAX = 300           # deg/s, about the servos' top speed at 7.4 V; a faster curve is stretched in time
+WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
+WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
 NECK_VMAX = 300           # deg/s
-STREAM_SPEED = 3400       # speed register while streaming (steps/s, about the servo's top speed)
+STREAM_SPEED = 5120       # speed register while streaming (steps/s, = WING_VMAX): never the brake
 STREAM_ACC = 0            # 0 = no ramp: the servo tracks the streamed curve directly
 TEMPO = 0.5               # multiply every duration and pause (lower = snappier); 0.5 = twice as fast
 SAD_TEMPO = 1.0           # sad keeps its slow pace: slowness is what reads as sad
@@ -64,10 +72,13 @@ FOLLOW_GAIN = 0.6         # share of the seen offset the neck corrects at once (
 SPEED_SLOW = 420          # steps/s, only for the slow move to rest at start and exit
 ACC_NORMAL = 50           # acceleration register (x100 steps/s^2)
 
-MID = 2048
+MID = 2048                # zero for a servo with no saved zero position
+ZERO_FILE = pathlib.Path.home() / ".config" / "owl-servos" / "zero.json"
+ZERO = {LEFT_WING: MID, NECK: MID, RIGHT_WING: MID}   # raw step per servo at 0 deg; load_zero() fills it
 STEPS_PER_DEG = 4096 / 360
 ADDR_TORQUE_ENABLE = 40
 ADDR_ACC = 41             # acc(1) pos(2) time(2) speed(2)
+ADDR_PRESENT_POSITION = 56
 MOODS = ("happy", "angry", "sad", "idle")         # idle = null state: none of the other three
 ALIASES = {"excited": "happy", "neutral": "idle", "null": "idle", "focused": "idle"}
 # ---------------------------------------------------------------------------
@@ -80,7 +91,7 @@ def clamp(v, lo, hi):
 class Bus:
     """Talks to the Waveshare board. All moves in one call start together."""
 
-    def __init__(self, port):
+    def __init__(self, port, torque=True):
         self.port = PortHandler(port)
         if not self.port.openPort() or not self.port.setBaudRate(BAUD):
             raise SystemExit(f"Could not open {port}. Is the board plugged in and no other servo program running?")
@@ -90,7 +101,8 @@ class Bus:
         for sid in (LEFT_WING, NECK, RIGHT_WING):
             if self.pkt.ping(self.port, sid)[1] != COMM_SUCCESS:
                 print(f"WARNING: servo ID {sid} not answering")
-            self.pkt.write1ByteTxRx(self.port, sid, ADDR_TORQUE_ENABLE, 1)
+            if torque is not None:                         # None: leave torque as it is
+                self.pkt.write1ByteTxRx(self.port, sid, ADDR_TORQUE_ENABLE, 1 if torque else 0)
 
     def write(self, positions, speed, acc):
         with self.lock:
@@ -99,6 +111,15 @@ class Bus:
                 pos = int(clamp(pos, 0, 4095))
                 self.sync.addParam(sid, [acc, pos & 0xFF, pos >> 8, 0, 0, speed & 0xFF, speed >> 8])
             self.sync.txPacket()
+
+    def read_positions(self):
+        """Present position of every servo, raw steps. None for a servo that does not answer."""
+        out = {}
+        with self.lock:
+            for sid in (LEFT_WING, NECK, RIGHT_WING):
+                pos, res, err = self.pkt.read2ByteTxRx(self.port, sid, ADDR_PRESENT_POSITION)
+                out[sid] = pos if res == COMM_SUCCESS else None
+        return out
 
     def close(self):
         with self.lock:
@@ -109,12 +130,63 @@ class Bus:
 
 def wing_pos(deg):
     deg = clamp(deg, WING_MIN, WING_MAX)
-    return {LEFT_WING: MID + deg * STEPS_PER_DEG,
-            RIGHT_WING: MID + RIGHT_WING_DIR * deg * STEPS_PER_DEG}
+    return {LEFT_WING: ZERO[LEFT_WING] + deg * STEPS_PER_DEG,
+            RIGHT_WING: ZERO[RIGHT_WING] + RIGHT_WING_DIR * deg * STEPS_PER_DEG}
 
 
 def neck_pos(deg):
-    return {NECK: MID + NECK_DIR * clamp(deg, -NECK_LIMIT, NECK_LIMIT) * STEPS_PER_DEG}
+    return {NECK: ZERO[NECK] + NECK_DIR * clamp(deg, -NECK_LIMIT, NECK_LIMIT) * STEPS_PER_DEG}
+
+
+# ----------------------------------------------------------- zero position --
+def zero_problems(zero):
+    """Why this zero would not work: a servo would have to go past 0..4095 for its range."""
+    problems = []
+    for sid, lo, hi, sign in ((LEFT_WING, WING_MIN, WING_MAX, 1), (RIGHT_WING, WING_MIN, WING_MAX, RIGHT_WING_DIR),
+                              (NECK, -NECK_LIMIT, NECK_LIMIT, NECK_DIR)):
+        ends = [zero[sid] + sign * d * STEPS_PER_DEG for d in (lo, hi)]
+        if min(ends) < 0 or max(ends) > 4095:
+            problems.append(f"servo {sid}: zero at {zero[sid]} puts its range at {min(ends):.0f}..{max(ends):.0f}")
+    return problems
+
+
+def load_zero(path=ZERO_FILE):
+    """Use the saved zero position, if there is one. Returns True when one was loaded."""
+    try:
+        saved = json.loads(pathlib.Path(path).read_text())
+        zero = {sid: int(saved[str(sid)]) for sid in ZERO}
+    except FileNotFoundError:
+        print(f"No zero position at {path}; using the servo midpoint ({MID}).")
+        return False
+    except (ValueError, KeyError, TypeError) as e:
+        raise SystemExit(f"Zero file {path} is broken ({e}). Run --set-zero again.")
+    problems = zero_problems(zero)
+    if problems:
+        raise SystemExit("Saved zero position is unusable:\n  " + "\n  ".join(problems) + "\nRun --set-zero again.")
+    ZERO.update(zero)
+    print(f"Zero position from {path}: " + ", ".join(f"ID {sid} = {pos}" for sid, pos in sorted(ZERO.items())))
+    return True
+
+
+def set_zero(port, path=ZERO_FILE):
+    """Read where the servos are now (torque untouched, so a held pose stays put) and save it as zero."""
+    bus = Bus(port, torque=None)
+    try:
+        now = bus.read_positions()
+    finally:
+        bus.port.closePort()
+    missing = [sid for sid, pos in now.items() if pos is None]
+    if missing:
+        raise SystemExit(f"Servo {missing} did not answer. Is the supply on? Nothing saved.")
+    problems = zero_problems(now)
+    if problems:
+        raise SystemExit("Not saved, this pose leaves no room to move:\n  " + "\n  ".join(problems))
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({str(sid): pos for sid, pos in now.items()}, indent=2) + "\n")
+    for sid, pos in sorted(now.items()):
+        print(f"ID {sid}: zero = {pos} ({(pos - MID) / STEPS_PER_DEG:+.1f} deg from the midpoint)")
+    print(f"Saved to {path}.")
 
 
 # --------------------------------------------------------------- curves --
@@ -170,6 +242,7 @@ class MoodPlayer(threading.Thread):
         self.neck_vel = 0.0        # deg/s, for the following spring
         self.wing_deg = WING_MIN
         self.tempo = TEMPO
+        self.wing_speed = WING_SPEED
         self.changed = threading.Event()
         self.running = True
 
@@ -221,6 +294,8 @@ class MoodPlayer(threading.Thread):
     def stretch(self, seconds, curve, d_wing=0.0, d_neck=0.0):
         """Duration of a move: as asked (times the tempo), but never faster than the servos allow."""
         rate = PEAK.get(curve) or peak_rate(curve)
+        if d_wing:
+            seconds /= self.wing_speed
         return max(seconds * self.tempo, rate * abs(d_wing) / WING_VMAX, rate * abs(d_neck) / NECK_VMAX, TICK)
 
     def move(self, v, seconds, curve=smooth, wing=None, neck=None):
@@ -391,6 +466,7 @@ class MoodPlayer(threading.Thread):
             v = self.version
             self.changed.clear()
             self.tempo = SAD_TEMPO if self.mood == "sad" else TEMPO
+            self.wing_speed = 1.0 if self.mood == "sad" else WING_SPEED
             try:
                 getattr(self, self.mood)(v)
             except Interrupted:
@@ -538,8 +614,15 @@ def main():
     ap.add_argument("--test", action="store_true", help="type moods by hand, no MQTT")
     ap.add_argument("--demo", action="store_true", help="play every mood once")
     ap.add_argument("--face", action="store_true", help="follow the eye daemon instead of MQTT")
+    ap.add_argument("--set-zero", action="store_true", help="save where the owl is now as its zero position, then exit")
+    ap.add_argument("--zero-file", default=str(ZERO_FILE))
     args = ap.parse_args()
     MQTT_HOST = args.host
+
+    if args.set_zero:
+        set_zero(args.port, args.zero_file)
+        return
+    load_zero(args.zero_file)
 
     def on_term(*_):
         raise KeyboardInterrupt          # systemd stop: still rest the servos and turn torque off
