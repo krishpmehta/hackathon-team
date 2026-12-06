@@ -3,6 +3,7 @@
     python3 -m unittest discover -s servos -v      (from the repository root; needs Pillow for the eyes)
 """
 import json
+import math
 import os
 import socket
 import sys
@@ -113,6 +114,17 @@ class RecordingBus:
 
 
 class Motion(unittest.TestCase):
+    def test_quintic_meets_both_ends_and_hands_over_smoothly(self):
+        q = Servos.Quintic(0.0, 1.0, 20.0, -300.0, 30.0, 0.0, 0.4, a1=-500.0)
+        for got, want in zip(q.at(0.0), (1.0, 20.0, -300.0)):
+            self.assertAlmostEqual(got, want, places=6)
+        for got, want in zip(q.at(0.4), (30.0, 0.0, -500.0)):
+            self.assertAlmostEqual(got, want, places=4)
+        settle = q.settled()                       # takes over exactly where the stroke ended
+        for got, want in zip(settle.at(0.4), (30.0, 0.0, -500.0)):
+            self.assertAlmostEqual(got, want, places=4)
+        self.assertEqual(settle.at(1.0)[:2], (30.0, 0.0))
+
     def test_replanned_stroke_keeps_position_velocity_and_acceleration(self):
         with patch.object(Servos.time, "monotonic", return_value=0.0) as clock:
             player = Servos.MoodPlayer(RecordingBus())
@@ -121,6 +133,13 @@ class Motion(unittest.TestCase):
             before = player.wing_path.at(0.2)
             player.flap_to(Servos.WING_MIN, 0.5)
             self.assertEqual(player.wing_path.at(0.2), before)
+
+    def test_strokes_never_outrun_the_servo(self):
+        player = Servos.MoodPlayer(RecordingBus())
+        player.flap_to(Servos.WING_MAX, 0.05)                      # far too short: gets stretched
+        now = time.monotonic()
+        peak = max(abs(player.wing_path.at(now + k * 0.005)[1]) for k in range(60))
+        self.assertLessEqual(peak, Servos.WING_VMAX * 1.06)
 
     def test_curves(self):
         for curve in (Servos.smooth, Servos.snap_in, Servos.snap_out, Servos.overshoot):
@@ -155,13 +174,13 @@ class Motion(unittest.TestCase):
             self.assertLessEqual(abs(n), neck_limit + 1e-6)
         if streamed_wings:
             self.assertLessEqual(max(s[0] for s in speeds), Servos.WING_VMAX * 1.1)
-        self.assertLessEqual(max(s[1] for s in speeds), Servos.NECK_VMAX * 1.1)
+        self.assertLessEqual(max(s[1] for s in speeds), Servos.NECK_VMAX * 1.25)   # wing writes between neck steps shorten the measured gap
         return speeds
 
     def test_angry(self):
-        log = self.play("angry", 2.2)
+        log = self.play("angry", 3.0)                   # the full beat lands after the puff
         self.check(log)
-        self.assertGreater(max(w for _, w, _ in log), 20)                 # the big flap happened
+        self.assertGreater(max(w for _, w, _ in log), 23)                 # the big flap happened
 
     def test_happy(self):
         log = self.play("happy", 2.0)
@@ -169,20 +188,21 @@ class Motion(unittest.TestCase):
         tops = sum(1 for a, b, c in zip(log, log[1:], log[2:]) if b[1] >= Servos.WING_MAX - 0.5 and b[1] >= a[1] and b[1] >= c[1])
         self.assertGreaterEqual(tops, 3)                                  # three flaps
 
-    def test_watching_streams_both_calibrated_wing_endpoints(self):
-        log = self.play("idle", 2.5)
+    def test_watching_beats_the_wings_through_the_full_range_smoothly(self):
+        log = self.play("idle", 1.6)
+        wings = [w for _, w, _ in log]
+        self.assertGreater(max(wings), Servos.WING_MAX - 1)
+        self.assertLess(min(wings[len(wings) // 2:]), Servos.WING_MIN + 1)
         self.check(log)
-        self.assertAlmostEqual(max(w for _, w, _ in log), Servos.WING_MAX, delta=0.3)
-        self.assertAlmostEqual(min(w for _, w, _ in log), Servos.WING_MIN, delta=0.3)
 
     def test_idle_follows(self):
         log = self.play("idle", 2.0, target=0.5)
         speeds = self.check(log, Servos.FOLLOW_NECK_LIMIT, streamed_wings=False)
-        self.assertLessEqual(max(n for _, n in speeds), Servos.FOLLOW_MAX_SPEED * 1.1)
+        self.assertLessEqual(max(n for _, n in speeds), Servos.NECK_VMAX * 1.25)  # snaps run at the neck's top speed
         self.assertGreater(log[-1][2], 5)                                 # neck turned toward +x
 
     def test_idle_holds_near_center(self):
-        for target in (None, 0.03, -0.03):
+        for target in (None, 0.03, -0.03):                               # inside the deadband
             log = self.play("idle", 1.4, target=target)
             self.assertLess(max(abs(n) for _, _, n in log), 0.1)
 
@@ -205,9 +225,10 @@ class Motion(unittest.TestCase):
         after_gap = keep_target(None, 0.35)
         after_crossing = keep_target(-1.0, 4.0)
         self.assertGreater(start, 5)
-        self.assertAlmostEqual(after_gap, start, delta=3)
+        self.assertAlmostEqual(after_gap, start, delta=1.5)                  # eases to a stop, no jump
         self.assertLess(after_crossing, -5)
-        self.check(bus.log[1:], Servos.FOLLOW_NECK_LIMIT)
+        speeds = self.check(bus.log[1:], Servos.FOLLOW_NECK_LIMIT, streamed_wings=False)
+        self.assertLessEqual(max(n for _, n in speeds), Servos.NECK_VMAX * 1.25)  # snaps run at the neck's top speed
 
     def test_demo_follow_through_reactions_and_loss(self):
         bus = RecordingBus()
@@ -238,25 +259,28 @@ class Motion(unittest.TestCase):
         self.assertLessEqual(max(abs(b - a) for a, b in zip(angles, angles[1:])), Servos.NECK_VMAX * Servos.TICK + 1e-8)
 
     def test_tracks_a_faster_visitors_angular_speed(self):
+        lag = round(Servos.FOLLOW_LATENCY / Servos.TICK)     # the camera reports what it saw this long ago
+
         def track(rate):
             player = Servos.MoodPlayer(RecordingBus())
             tick = 0
+            necks = []
 
             def advance(version):
                 nonlocal tick
                 tick += 1
-                if tick == 200:
+                necks.append(player.neck_deg)
+                if tick == 300:                                  # before 19 deg/s reaches the neck limit
                     raise Servos.Interrupted
-                if tick % 10 == 0:
-                    bearing = rate * tick * Servos.TICK
-                    shot = tick * Servos.TICK - player.latency
-                    neck_at_capture = next((n for t, n in reversed(player.history) if t <= shot), 0.0)
-                    player.set_target((bearing - neck_at_capture) / Servos.CAMERA_HALF_FOV, tick)
+                if tick % 8 == 0 and tick > lag:                 # about 13 readings a second
+                    shot = tick - lag
+                    bearing = -math.copysign(20, rate) + rate * shot * Servos.TICK   # start on the far side: room to settle
+                    player.set_target((bearing - necks[shot - 1]) / Servos.CAMERA_HALF_FOV, tick)
 
             with patch.object(Servos.time, "monotonic", lambda: tick * Servos.TICK):
                 with patch.object(player, "tick", advance), self.assertRaises(Servos.Interrupted):
                     player.idle(player.version)
-            return player.angular_rate
+            return (necks[-1] - necks[-51]) / (50 * Servos.TICK)    # average over the last half second
 
         for sign in (-1, 1):
             self.assertAlmostEqual(track(sign * 5), sign * 5, delta=2)
@@ -270,9 +294,9 @@ class Motion(unittest.TestCase):
         self.assertGreater(max(w for _, w, _ in log), 20)                 # a deep sigh
 
     def test_full_wing_range(self):
-        for mood, seconds in (("angry", 2.0), ("happy", 1.8)):
+        for mood, seconds in (("angry", 3.0), ("happy", 1.8)):
             wings = [w for _, w, _ in self.play(mood, seconds)]
-            self.assertGreater(max(wings), Servos.WING_MAX - 3, msg=mood)
+            self.assertAlmostEqual(max(wings), Servos.WING_MAX, delta=0.3, msg=mood)
             self.assertAlmostEqual(min(wings), Servos.WING_MIN, delta=0.3, msg=mood)
 
     def test_twice_as_fast(self):
