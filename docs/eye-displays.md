@@ -42,6 +42,6 @@ The animation software, calibration and event protocol are in [eyes/README.md](.
 | --- | --- |
 | Watches you | Her eyes follow you, blink, and glance left or right. |
 | Glares at your phone | When the camera sees you holding a phone, her eyes turn red and squint. |
-| Sparkles up close | Within 80 cm, her eyes widen and sparkle for four seconds. |
+| Sparkles at a wave | When the tracked visitor waves, her eyes widen and sparkle for four seconds. |
 
 Neck tracking is the core of the demo. If time runs short, prioritize a working neck and the animated face.

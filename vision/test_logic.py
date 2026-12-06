@@ -193,17 +193,31 @@ class ExcitedTests(unittest.TestCase):
         frames = steady(2, [person(STAND)]) + steady(2, [person(CLOSER)], start=2.0)
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
-    def test_coming_really_close_once_until_stepping_back(self):
-        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.95)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
-        excited = [t for t, m in self.moods(frames) if m == "excited"]
-        self.assertEqual(len(excited), 2)                            # not again while staying close
-        self.assertAlmostEqual(excited[0], 1.0, delta=0.01)          # instant
-        self.assertAlmostEqual(excited[1], 7.0, delta=0.01)
+    def test_walking_close_does_not_trigger_excitement(self):
+        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0)
+        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
-    def test_proximity_reaches_80_cm_even_without_head_moods(self):
-        frames = steady(3, [person(FULL, dist=0.81)]) + steady(5, [person(STAND, dist=0.80)], start=3.0)
-        close = [(t, e) for t, e in run(Logic(), frames) if e["type"] == "close"]
-        self.assertEqual(close, [(3.0, {"type": "close", "for_s": 4.0})])
+    def test_wave_triggers_once_and_rearms_after_sparkles(self):
+        logic = Logic()
+        wave = [(0.56, 0.39), (0.65, 0.39), (0.56, 0.39)]
+
+        def play(start, positions):
+            return [event for index, palm in enumerate(positions)
+                    for event in logic.update({"t": start + index * 0.15,
+                                               "objects": [person(STAND)], "palms": [palm]})
+                    if event["type"] == "wave"]
+
+        self.assertEqual(play(0, wave), [{"type": "wave", "for_s": 4.0}])
+        self.assertEqual(play(1, wave), [])
+        self.assertEqual(play(5, wave), [{"type": "wave", "for_s": 4.0}])
+
+    def test_still_or_lowered_palms_and_single_sweep_do_not_trigger(self):
+        for positions in ([(0.56, 0.39)] * 5, [(0.56, 0.39), (0.65, 0.39)],
+                          [(0.56, 0.85), (0.65, 0.85), (0.56, 0.85)]):
+            logic = Logic()
+            for index, palm in enumerate(positions):
+                events = logic.update({"t": index * 0.15, "objects": [person(STAND)], "palms": [palm]})
+                self.assertNotIn("wave", [event["type"] for event in events])
 
     def test_missing_depth_does_not_trigger_sparkle(self):
         frames = steady(1, [person(STAND, dist=1.0)]) + steady(2, [person(FULL, dist=None)], start=1.0)
@@ -238,10 +252,14 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_phone_beats_excited(self):
-        frames = steady(2, [person(STAND, dist=2.0)]) +             steady(2, [person(STAND, dist=0.12), phone((0.45, 0.4, 0.5, 0.5), conf=0.8)], start=2.0)
-        got = [m for _, m in self.moods(frames)]
-        self.assertEqual(got[-1], "angry")
-        self.assertNotIn("excited", got)
+        logic = Logic(moods=True)
+        for i, x in enumerate((0.56, 0.65, 0.56)):
+            objects = [person(STAND)]
+            if i == 2:
+                objects.append(phone((0.45, 0.4, 0.5, 0.5), conf=0.8))
+            events = logic.update({"t": i * 0.15, "objects": objects, "palms": [(x, 0.39)]})
+            self.assertNotIn("wave", [event["type"] for event in events])
+        self.assertEqual(logic.mood, "angry")
 
 
 class RoutingTests(unittest.TestCase):

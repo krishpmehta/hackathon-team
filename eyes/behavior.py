@@ -111,9 +111,9 @@ class Behavior:
             except (TypeError, ValueError):
                 pass
             return
-        if self.simple and kind not in ("person", "phone", "close"):
+        if self.simple and kind not in ("person", "phone", "close", "wave"):
             return
-        if kind == "close":
+        if kind in ("close", "wave"):
             self.close_until = now + _secs(event, "for_s", 4.0)
         elif kind == "drive":
             mood = event.get("mood")
@@ -189,6 +189,8 @@ class Behavior:
             return "happy", self._at_person(now, POSES["happy"])
         if now < self.phone_until:
             return "angry", self._at_person(now, POSES["angry"])    # direct stare at the person
+        if now < self.close_until:
+            return "drive excited", self._at_person(now, DRIVE_POSES["excited"])
         if self.voice:
             if self.voice[0] == "speaking" and self.mood:
                 return "speaking " + self.mood[0], self._at_person(now, MOOD_POSES[self.mood[0]])

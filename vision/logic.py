@@ -11,6 +11,8 @@ box values are 0..1; dist_m is metres or null; t is seconds and only has to incr
             link.send(event, name)
 """
 
+from wave_motion import WaveMotion
+
 HEAD, EYES = "owl-head", "owl-eyes"          # same names as head/link.py
 
 PERSON_MAX_HZ = 15        # person events per second, at most
@@ -27,10 +29,8 @@ PHONE_REPEAT_S = 0.2      # phone events while seen (the eyes drop it 1.5 s afte
 HAND_WIDEN = 0.20         # person box grown by 20 % (10 % per side) for the "hand" rule
 NEUTRAL_AFTER_S = 3.0     # nobody this long -> mood neutral
 EXCITED_S = 4.0           # an excited moment lasts this long (a phone still wins)
-CLOSE_M = 0.80            # this close -> excited; step back past REARM_M to trigger again
-REARM_M = 0.95
 
-ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "close": (EYES,), "robot_mood": (HEAD,)}
+ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "wave": (EYES,), "robot_mood": (HEAD,)}
 
 
 def targets(event):
@@ -99,9 +99,8 @@ class Logic:
         self.phone_seen = False
         self.phone_sent_t = None
         self.mood = None              # last mood sent; None = never sent
-        self.close_armed = True       # coming close counts again after stepping back
+        self.wave = WaveMotion()
         self.excited_until = -1.0
-        self.excited_why = None
 
     def update(self, frame):
         """Take one frame, return the events to send now (possibly none)."""
@@ -130,9 +129,6 @@ class Logic:
             self.followed = None
         elif not self.present:
             self.followed = None
-        if people and self._check_proximity(t, person):
-            events.append({"type": "close", "for_s": EXCITED_S})
-
         # Phone: confirm fast (one sure frame, or PHONE_NEED weak ones), then hold steadily.
         best = self._phone_conf(objects, people)
         self.phone_confs = (self.phone_confs + [best])[-PHONE_WINDOW:]
@@ -156,6 +152,12 @@ class Logic:
         if not self.phone_seen:
             self.phone_sent_t = None
 
+        if not people or self.phone_seen or t < self.excited_until:
+            self.wave.reset()
+        elif "palms" in frame and self.wave.update(t, frame["palms"], person["box"]):
+            self.excited_until = t + EXCITED_S
+            events.append({"type": "wave", "for_s": EXCITED_S})
+
         # Mood: only on change.
         if self.moods:
             mood = self._mood(t)
@@ -163,20 +165,6 @@ class Logic:
                 events.append({"type": "robot_mood", "mood": mood})
                 self.mood = mood
         return events
-
-    def _check_proximity(self, t, person):
-        dist = person.get("dist_m")
-        if dist is None:
-            return False
-        if 0 < dist <= CLOSE_M:
-            if self.close_armed:
-                self.close_armed = False
-                self.excited_until = t + EXCITED_S
-                self.excited_why = "came close"
-                return True
-        elif dist >= REARM_M:
-            self.close_armed = True
-        return False
 
     def _person_due(self, t):
         return self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3
