@@ -194,15 +194,16 @@ class ExcitedTests(unittest.TestCase):
         self.assertNotIn("excited", [m for _, m in self.moods(frames)])
 
     def test_coming_really_close_once_until_stepping_back(self):
-        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.5)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
+        frames = steady(1, [person(STAND, dist=2.0)]) + steady(3, [person(STAND, dist=0.12)], start=1.0) +             steady(3, [person(STAND, dist=0.65)], start=4.0) + steady(2, [person(STAND, dist=0.12)], start=7.0)
         excited = [t for t, m in self.moods(frames) if m == "excited"]
         self.assertEqual(len(excited), 2)                            # not again while staying close
         self.assertAlmostEqual(excited[0], 1.0, delta=0.01)          # instant
         self.assertAlmostEqual(excited[1], 7.0, delta=0.01)
 
-    def test_arms_length_is_not_close(self):
-        frames = steady(3, [person(FULL, dist=0.45)]) + steady(3, [person(STAND, dist=0.4)], start=3.0)
-        self.assertNotIn("excited", [m for _, m in self.moods(frames)])
+    def test_proximity_reaches_45_cm_even_without_head_moods(self):
+        frames = steady(3, [person(FULL, dist=0.46)]) + steady(5, [person(STAND, dist=0.45)], start=3.0)
+        close = [(t, e) for t, e in run(Logic(), frames) if e["type"] == "close"]
+        self.assertEqual(close, [(3.0, {"type": "close", "for_s": 4.0})])
 
     def test_too_close_to_measure_counts_when_box_fills_picture(self):
         frames = steady(1, [person(STAND, dist=1.0)]) + steady(2, [person(FULL, dist=None)], start=1.0)

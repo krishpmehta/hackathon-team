@@ -65,7 +65,9 @@ LEFT_GLANCE_REACH = (1.3, 1.6)
 
 
 class Behavior:
-    def __init__(self, now=0.0, rng=None):
+    def __init__(self, now=0.0, rng=None, *, simple=False):
+        self.simple = simple
+        self.close_until = -1.0
         self.rng = rng or random.Random()
         self.pose = Pose(**vars(POSES["idle"]))
         self.mode = "idle"
@@ -88,7 +90,11 @@ class Behavior:
     # Events ---------------------------------------------------------------
     def handle(self, event, now):
         kind = event.get("type")
-        if kind == "drive":
+        if self.simple and kind not in ("person", "phone", "close"):
+            return
+        if kind == "close":
+            self.close_until = now + _secs(event, "for_s", 4.0)
+        elif kind == "drive":
             mood = event.get("mood")
             if mood not in DRIVE_POSES:
                 self.drive_until = -1.0                   # "none": back to the eyes' own rules
@@ -133,6 +139,15 @@ class Behavior:
     # Selection ------------------------------------------------------------
     def situation(self, now):
         """Name of the highest-priority active situation and its target pose."""
+        if self.simple:
+            if now < self.phone_until:
+                return "angry", POSES["angry"]
+            if now < self.close_until:
+                return "drive excited", DRIVE_POSES["excited"]
+            if now < self.person_until:
+                gx, gy = self.person
+                return "tracking", _with(POSES["attentive"], gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
+            return "idle", POSES["idle"]
         if self.voice_next and now >= self.voice_next[1]:
             self.voice, self.voice_next = self.voice_next, None
         if self.voice and now >= self.voice[2]:
@@ -161,7 +176,7 @@ class Behavior:
 
     def _with_glance(self, now, mode, target):
         """Overlay a short sideways look on the current active expression."""
-        if mode in ("idle", "angry", "drive angry") or now < self.phone_until:
+        if mode in ("angry", "drive angry") or (mode == "idle" and not self.simple) or now < self.phone_until:
             self.glance = self.next_glance = None
             return target
         if self.glance and now >= self.glance[0]:

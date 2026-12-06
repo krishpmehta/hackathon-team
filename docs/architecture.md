@@ -58,9 +58,7 @@ Agree on these first. They are the only interface between the parts.
 
 | Item | Current code | Needed |
 |---|---|---|
-| Eyes | `eyes/eyesd.py` takes JSON datagrams on a Unix socket and runs its own rules (drive → pat → phone → conversation → person → idle) | `display.py` subscribes to `robot/mood` and `robot/target` and stops deciding on its own |
-| Moods | The eyes use `happy`, `curious`, `annoyed`, `sad`, `neutral` from the voice app | One mood set, owned by `main.py` |
-| Voice and pat | Send events straight to the eyes | Feed `main.py` instead |
+| Eyes | `eyes/eyesd.py` takes JSON datagrams on a Unix socket and selects the demo expression (phone glare → close-up sparkle → watching) | `display.py` subscribes to `robot/mood` and `robot/target` and stops deciding on its own |
 | `main.py` | Does not exist | To be written |
 | Transition table | Not written | Input → mood, with hold times |
 | "Phone raised" | Tracker accepts phones inside an expanded person box, with confidence and persistence thresholds | Define a pose-based raised-phone rule if the demo requires that distinction |

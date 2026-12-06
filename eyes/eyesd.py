@@ -77,12 +77,12 @@ def drain(sock, brain, now, limit=256):
             print("eyes: ignored event:", exc, file=sys.stderr)
 
 
-def run_hardware(config, fps, stats):
+def run_hardware(config, fps, stats, simple=False):
     renderers = {n: EyeRenderer(config["eyes"][n], config.get("supersample", 2)) for n in EYES}
     path = socket_path()
     sock = open_socket(path)                          # first, so a second daemon stops here
     displays = {n: st7735.Display(config["eyes"][n]) for n in EYES}
-    brain = Behavior(time.monotonic())
+    brain = Behavior(time.monotonic(), simple=simple)
     pool = ThreadPoolExecutor(2)
     last = {n: None for n in EYES}
     last_key = None
@@ -219,7 +219,7 @@ def main():
     if a.sim or a.sheet:
         run_sim(config, fps, a)
     else:
-        run_hardware(config, fps, a.stats)
+        run_hardware(config, fps, a.stats, simple=config.get("simple", False))
 
 
 if __name__ == "__main__":

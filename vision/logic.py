@@ -27,11 +27,11 @@ PHONE_REPEAT_S = 0.2      # phone events while seen (the eyes drop it 1.5 s afte
 HAND_WIDEN = 0.20         # person box grown by 20 % (10 % per side) for the "hand" rule
 NEUTRAL_AFTER_S = 3.0     # nobody this long -> mood neutral
 EXCITED_S = 4.0           # an excited moment lasts this long (a phone still wins)
-CLOSE_M = 0.15            # this close -> excited; step back past REARM_M to trigger again
-REARM_M = 0.3
+CLOSE_M = 0.45            # this close -> excited; step back past REARM_M to trigger again
+REARM_M = 0.60
 FILL_W, FILL_H = 0.85, 0.9  # box this big with no distance = closer than the depth cameras can measure (~0.2 m)
 
-ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "robot_mood": (HEAD,)}
+ROUTES = {"person": (HEAD, EYES), "phone": (EYES,), "close": (EYES,), "robot_mood": (HEAD,)}
 
 
 def targets(event):
@@ -131,8 +131,8 @@ class Logic:
             self.followed = None
         elif not self.present:
             self.followed = None
-        if people:
-            self._check_proximity(t, person)
+        if people and self._check_proximity(t, person):
+            events.append({"type": "close", "for_s": EXCITED_S})
 
         # Phone: confirm fast (one sure frame, or PHONE_NEED weak ones), then hold steadily.
         best = self._phone_conf(objects, people)
@@ -175,8 +175,10 @@ class Logic:
                 self.close_armed = False
                 self.excited_until = t + EXCITED_S
                 self.excited_why = "came close"
-        elif (dist is not None and dist >= REARM_M) or not fills:
+                return True
+        elif (dist >= REARM_M if dist is not None else not fills):
             self.close_armed = True
+        return False
 
     def _person_due(self, t):
         return self.person_sent_t is None or t - self.person_sent_t >= 1 / PERSON_MAX_HZ - 1e-3

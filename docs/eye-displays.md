@@ -40,9 +40,8 @@ The animation software, calibration and event protocol are in [eyes/README.md](.
 
 | Moment | What the robot does |
 | --- | --- |
-| Greets you | When you walk up, it perks up, looks at you, and waves. |
-| Follows you | As you move around, its head keeps you in view. |
-| Gets angry at your phone | When you pick up your phone, it shakes its head, crosses its arms, leans back, and shows an angry face. |
-| Enjoys a pat | When you tap it, it nods, wiggles, and shows a happy face. |
+| Watches you | Her eyes follow you, blink, and glance left or right. |
+| Glares at your phone | When the camera sees you holding a phone, her eyes turn red and squint. |
+| Sparkles up close | Within 45 cm, her eyes widen and sparkle for four seconds. |
 
 Neck tracking is the core of the demo. If time runs short, prioritize a working neck and the animated face.

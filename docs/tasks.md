@@ -37,3 +37,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Restrict spoken booth replies and camera greetings to the Lucy demo topics · voice · main
 - [x] Deploy the light Talk to Lucy page with one-tap recording, pause-to-send, and automatic reply playback · voice · main
 - [x] Apply KIT branding and Lucy’s rendered robot eyes to the live phone page · voice · main
+- [x] Simplify Lucy’s demo eyes to watching, phone glare, and close-range sparkle · eyes · main

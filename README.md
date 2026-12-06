@@ -1,6 +1,6 @@
 # Lucy the Owl
 
-Lucy is a Raspberry Pi 5 owl robot with animated amber eyes, an OAK-D Lite camera, spoken conversation, and servo-driven wings and neck. The eyes follow people, squint at phones, and respond to conversation with listening, thinking, and speaking expressions. Five curved eyelashes on each eye give Lucy her current look.
+Lucy is a Raspberry Pi 5 owl robot with animated amber eyes, an OAK-D Lite camera, spoken conversation, and servo-driven wings and neck. The eyes follow people and glance around, glare at phones, and widen with sparkles when someone comes close. Five curved eyelashes on each eye give Lucy her current look.
 
 ## What works
 
