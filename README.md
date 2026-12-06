@@ -11,7 +11,7 @@ Lucy is a Raspberry Pi 5 owl robot with animated amber eyes, an OAK-D Lite camer
 | **Team members** | Tamanna Choudhry, Krish Mehta, Ishan Diwani, Mayas Jain |
 | **Demo video** | [Watch on YouTube](https://youtu.be/B_fTiL7LZuc) (unlisted, 1:23) |
 
-The demo shows the human POV, human tracking, and Lucy's reactions (Watching, Angry when a phone is seen, Excited when someone comes within 80 cm).
+The demo shows the human POV, human tracking, and Lucy's reactions (Watching, Angry when a phone is seen, Excited when the tracked visitor waves).
 
 ## What works
 

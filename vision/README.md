@@ -66,7 +66,7 @@ received 148 colour frames in 5 s (29.6 fps)
 
 `logic.py` selects a person, aims near their face, and confirms phones using confidence thresholds and short detection history. A phone must appear within an expanded person box under the default `hand` rule. The alternative `any` rule accepts phones anywhere.
 
-The tracker sends a four-second sparkle event to the eyes at 80 cm or closer. The event rearms at 95 cm. The trigger requires a valid depth reading. A detected phone takes priority.
+The tracker sends a four-second sparkle event when the selected visitor moves a raised open hand sideways and back. Palm detection runs on the Pi in a background thread using the existing camera preview, with no second camera pipeline. A detected phone takes priority.
 
 Replay the included recordings from the repository root without a camera.
 
@@ -74,9 +74,12 @@ Replay the included recordings from the repository root without a camera.
 python3 vision/replay.py vision/runs/phone_in_hand.jsonl --moods
 ```
 
-For live tracking, `track.py` requires a `camera.py` module exposing `frames(view_port=...)`. This adapter exists on the deployed Pi and still needs to be added to the repository. On that prepared Pi, from `~/oak`, run:
+For live tracking, `track.py` uses the deployed camera adapter’s `View` and `frames(view=...)` interfaces. Install the palm detector from [OpenCV Zoo](https://huggingface.co/opencv/palm_detection_mediapipe) on the Pi before starting the tracker. This adapter exists on the deployed Pi and still needs to be added to the repository. On that prepared Pi, from `~/oak`, install the model and run the tracker:
 
 ```sh
+mkdir -p models wave-lib
+curl -fL https://huggingface.co/opencv/palm_detection_mediapipe/resolve/main/palm_detection_mediapipe_2023feb.onnx -o models/palm_detection_mediapipe_2023feb.onnx
+bash run.sh pip install --target /work/wave-lib --no-deps opencv-python-headless==4.12.0.88
 bash run.sh python3 track.py --moods --view 8090 --reactions 8091
 ```
 

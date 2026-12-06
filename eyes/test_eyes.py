@@ -55,6 +55,15 @@ class BehaviorTests(unittest.TestCase):
             self.assertLess(b.update(0.2).gx * lead, 0)
             self.assertAlmostEqual(b.update(0.5).gx, 0, delta=0.12)
 
+    def test_wave_triggers_sparkles_in_both_eye_profiles(self):
+        for simple in (True, False):
+            b = Behavior(now=0, simple=simple)
+            b.handle({"type": "wave", "for_s": 4}, 0.1)
+            self.assertEqual(b.situation(0.2)[0], "drive excited")
+            b.handle({"type": "phone", "seen": True}, 0.3)
+            self.assertEqual(b.situation(0.4)[0], "angry")
+            self.assertEqual(b.situation(4.2)[0], "idle")
+
     def test_tracking_pupils_follow_through_reactions(self):
         for x in (-0.8, 0.8):
             b = Behavior(simple=True)

@@ -6,9 +6,9 @@ One daemon drives Lucy’s two animated [eye displays](../docs/eye-displays.md) 
 |---|---|
 | Watching | Follows the tracked visitor with smoothly damped pupil motion and blinks. The pupils lead planned neck turns and settle as the neck arrives. |
 | Phone glare | When the camera detects someone holding a phone, her irises turn red and she squints. This takes priority. |
-| Close-up sparkle | With `"simple": true`, at 80 cm or closer, her eyes widen and sparkle for four seconds. Step back to 95 cm to trigger it again. |
+| Wave sparkle | Wave an open hand sideways and back beside your face. Her eyes widen and sparkle for four seconds. |
 
-The trigger requires a valid depth reading. The deployed eye config uses `"simple": false` to enable voice and gesture expressions.
+The deployed eye config uses `"simple": false` to enable voice and gesture expressions.
 
 ## Run on the Pi
 

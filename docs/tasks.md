@@ -2,6 +2,7 @@
 
 Format: `- [ ] task · owner · branch`. Claim before you start; tick when merged.
 
+- [x] Trigger excitement from a hand wave in Lucy’s View and on the eyes · vision and eyes · main
 - [x] Reconcile the deployed eye and servo controllers with main · eyes and servos · main
 - [x] Play ten randomized, louder phone callouts through paired browsers · voice · main
 - [x] Give Lucy an open-ended voice personality and preserve streamed replies · voice · main

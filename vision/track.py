@@ -34,12 +34,12 @@ def recording(path):
         yield frame
 
 
-def camera(view_port=None):
+def camera(view_port=None, view=None):
     try:
         from camera import frames
     except ImportError as exc:
         raise SystemExit(f"track: no camera: {exc}. vision/camera.py must provide frames().")
-    return frames(view_port=view_port)
+    return frames(view_port=view_port, view=view)
 
 
 def show(event, name, ok=None):
@@ -204,7 +204,7 @@ class Reactions:
         if now["phone"] and not self.last["phone"]:
             self._add("Phone seen, angry")
         if now["excited"] and not self.last["excited"]:
-            self._add("Came close, excited")
+            self._add("Saw a hand wave, excited")
         if now["present"] and not self.last["present"]:
             self._add("Person seen")
         if self.last["present"] and not now["present"]:
@@ -235,7 +235,15 @@ def main():
 
     send = sender(a.dry_run, a.verbose)
     logic = Logic(phone_rule=a.phone_rule, moods=a.moods)
-    frames = recording(a.source) if a.source else camera(a.view)
+    palms = None
+    if a.source:
+        frames = recording(a.source)
+    else:
+        from camera import View
+        from palm_camera import PalmWorker
+        view = View(a.view or 8090)
+        palms = PalmWorker(view)
+        frames = camera(view=view)
     reactions = Reactions(a.reactions, a.view or 8080) if a.reactions else None
     print(f"track: phone rule {a.phone_rule}, moods {'on' if a.moods else 'off'}", file=sys.stderr, flush=True)
     ages = []
@@ -247,6 +255,8 @@ def main():
                     print(f"frames arrive {1000 * sum(ages) / len(ages):.0f} ms old on average "
                           f"(max {1000 * max(ages):.0f} ms)", flush=True)
                     ages = []
+            if palms:
+                palms.annotate(frame, logic.followed if logic.present else None)
             was_seen = logic.phone_seen
             events = logic.update(frame)
             for event in events:
