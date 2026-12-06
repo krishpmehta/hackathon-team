@@ -74,8 +74,10 @@ GESTURE_NECK_MIN_S = 0.6  # a gesture's head turn never takes less: the head swa
 GESTURE_NECK_SCALE = 0.6  # gesture head turns at this share of their written size: reactions stay gentle
 GESTURE_RECENTRE_S = 0.5  # a gesture turn cut short by a mood change glides back over this long
 GESTURE_REPEAT_S = (2.0, 4.0)  # s of calm before a lasting happy or angry mood plays its full gesture again
-MOOD_NECK = {"happy": (0.9, 0.42), "angry": (1.0, 0.36)}  # (share of the written head turn, shortest turn s):
-                          # excited and angry heads move bigger and quicker, still on smooth paths
+MOOD_NECK = {"happy": (0.9, 0.42), "angry": (0.45, 0.5)}  # (share of the written head turn, shortest turn s):
+                          # excited heads move bigger and quicker; angry keeps its head steady and
+                          # puts its anger in the wings, so the camera on the head keeps seeing clearly
+GESTURE_IN_VIEW_DEG = 8.0 # while someone is in view, a gesture turns the head at most this far off them
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
@@ -450,7 +452,8 @@ class MoodPlayer(threading.Thread):
 
     def turn_gesture(self, angle, seconds):
         scale, shortest = MOOD_NECK.get(self.mood, (GESTURE_NECK_SCALE, GESTURE_NECK_MIN_S))
-        return self.stroke("gesture_path", clamp(angle * scale, -NECK_LIMIT, NECK_LIMIT),
+        reach = GESTURE_IN_VIEW_DEG if time.monotonic() - self.last_present < FOLLOW_LOST_S else NECK_LIMIT
+        return self.stroke("gesture_path", clamp(angle * scale, -reach, reach),
                            max(seconds, shortest), NECK_BOUNCE)
 
     def flap_to(self, angle, seconds):
@@ -665,9 +668,9 @@ class MoodPlayer(threading.Thread):
 
     def seethe(self, v):
         # 4. seething: a hard huff every second or two, often a full angry beat
-        self.pause(random.uniform(0.8, 1.6), v)
+        self.pause(random.uniform(1.0, 2.0), v)
         side = random.choice((-1, 1))
-        if random.random() < 0.5:
+        if random.random() < 0.4:
             self.move(v, 0.10, wing=wing_at(0.6), neck=8 * side)
             self.move(v, 0.17, wing=WING_MAX, neck=-12 * side)
             self.move(v, 0.17, wing=WING_MIN, neck=0)
