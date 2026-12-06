@@ -24,7 +24,8 @@ Every move is streamed to the servos at 100 Hz along a curve, so speed and accel
 | `snap_in` | Quartic, t⁴: speeds up all the way | The angry flap and slam |
 | `snap_out` | Cubic, 1 − (1 − t)³: leaves fast, brakes in | Twitches, flicks |
 | `overshoot` | Cubic "back": passes the target by about 5 %, then settles | Head returning to centre after happy |
-| Spring | Damped spring (ω 18 rad/s, ζ 0.65) | Neck in `idle`: following a person and glancing about |
+| Wing ease | Cosine easing with zero speed at both ends | Quicker wing-only flaps in normal gestures |
+| Spring | Critically damped spring (ω 7 rad/s) | Neck in `idle`: following a person and easing back to centre |
 | Shudder | Decaying sine | Trembling wings at the top of the angry flap |
 
 `TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. A move that would exceed `WING_VMAX` or `NECK_VMAX` (300°/s, about the servos' top speed at 7.4 V) is stretched in time, so full-range wing sweeps run at the servos' top speed. Wing gestures use the full range, 5° to 26°.
@@ -36,7 +37,7 @@ There are four states:
 | `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
 | `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
 | `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | The null state: whenever it is not happy, angry or sad | A full hello flap (5° → 26° → 5°) | The neck follows the person on the spring, within ±20°, and the wings flick to 18° when someone reappears. With no one to follow, quick glances of 15–40°. A wing ruffle (5° → 16° → 9° → 14° → 5°) every 2–4 s |
+| `idle` | Watching | One full-speed flap from 10° to 26° and back | The neck follows outside the central 12% of the image, with a ±10° target range and a 20°/s speed cap. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
@@ -48,7 +49,7 @@ What the owl does in each situation the eyes can show. The eyes decide the situa
 
 | State | Eyes | Movement |
 |---|---|---|
-| Nobody (eyes `idle`) | Calm: a blink every 2.5–6.5 s, a slow small glance aside every 7–14 s | `sad`: slow sighs, the head slowly looking for someone |
+| Nobody (eyes `idle`) | Calm blinks and small glances | `idle`: the neck eases to centre |
 | Pat (`happy`, 1.5 s) | Lower lids rise into happy crescents, then a slow blink | `happy`: quickening flaps, head wiggle, bouncy landing |
 | Speaking or just spoke, happy reply | Happily curved lower lids | `happy` |
 | Mood `drive excited` (head daemon) | Wide, happily curved, sparkling, pulsing pupils | `happy` |

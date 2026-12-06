@@ -43,13 +43,16 @@ NECK_DIR = +1             # flip to -1 if the head turns the wrong way when foll
 WING_MIN = 5              # deg, rest
 WING_MAX = 26             # deg, full flap
 NECK_LIMIT = 45           # deg each side of centre
-FOLLOW_NECK_LIMIT = 20    # deg, neck stays near centre while following a person
-GLANCE_LIMIT = 40         # deg, idle glances with nobody to follow
+FOLLOW_NECK_LIMIT = 10    # degrees to either side during normal watching
+FOLLOW_NECK_SPEED = 20    # degrees per second during normal watching
+FOLLOW_DEADBAND = 0.12   # central 12% of the camera image
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
+WATCH_WING_MIN = 10         # degrees at the bottom of the Watching flap
+WATCH_WING_STROKE_S = 0.40  # full-speed travel and settle time measured on Lucy
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_VMAX = 300           # deg/s, about the servos' top speed at 7.4 V; a faster curve is stretched in time
 NECK_VMAX = 300           # deg/s
@@ -57,8 +60,7 @@ STREAM_SPEED = 3400       # speed register while streaming (steps/s, about the s
 STREAM_ACC = 0            # 0 = no ramp: the servo tracks the streamed curve directly
 TEMPO = 0.5               # multiply every duration and pause (lower = snappier); 0.5 = twice as fast
 SAD_TEMPO = 1.0           # sad keeps its slow pace: slowness is what reads as sad
-FOLLOW_W = 18.0           # rad/s, neck spring stiffness when following a person
-FOLLOW_ZETA = 0.65         # damping < 1: a small, lively overshoot
+FOLLOW_W = 7.0           # rad/s, critically damped tracking spring
 FOLLOW_GAIN = 0.6         # share of the seen offset the neck corrects at once (camera on the head)
 
 SPEED_SLOW = 420          # steps/s, only for the slow move to rest at start and exit
@@ -124,6 +126,11 @@ def smooth(t):
     return t * t * t * (10 + t * (-15 + 6 * t))
 
 
+def wing_ease(t):
+    """Cosine ease with a lower peak speed than quintic smoothstep."""
+    return (1 - math.cos(math.pi * t)) / 2
+
+
 def snap_in(t):
     """Quartic ease-in: speeds up all the way and arrives at full speed (slams)."""
     return t ** 4
@@ -146,6 +153,7 @@ def peak_rate(curve, samples=100):
 
 
 PEAK = {c: peak_rate(c) for c in (smooth, snap_in, snap_out, overshoot)}
+PEAK[wing_ease] = math.pi / 2
 
 
 class Interrupted(Exception):
@@ -218,6 +226,11 @@ class MoodPlayer(threading.Thread):
             raise Interrupted
         time.sleep(TICK)
 
+    def wing_curve(self, curve, d_wing, d_neck):
+        if curve is smooth and d_wing and not d_neck and self.mood != "sad":
+            return wing_ease
+        return curve
+
     def stretch(self, seconds, curve, d_wing=0.0, d_neck=0.0):
         """Duration of a move: as asked (times the tempo), but never faster than the servos allow."""
         rate = PEAK.get(curve) or peak_rate(curve)
@@ -228,6 +241,7 @@ class MoodPlayer(threading.Thread):
         w0, n0 = self.wing_deg, self.neck_deg
         w1 = w0 if wing is None else wing
         n1 = n0 if neck is None else neck
+        curve = self.wing_curve(curve, w1 - w0, n1 - n0)
         dur = self.stretch(seconds, curve, w1 - w0, n1 - n0)
         start = time.monotonic()
         while True:
@@ -250,10 +264,17 @@ class MoodPlayer(threading.Thread):
         self.pose(centre, self.neck_deg)
 
     def follow(self, goal, dt):
-        """One step of the neck spring towards goal: accelerates, then brakes, small overshoot."""
-        acc = FOLLOW_W ** 2 * (goal - self.neck_deg) - 2 * FOLLOW_ZETA * FOLLOW_W * self.neck_vel
-        self.neck_vel = clamp(self.neck_vel + acc * dt, -NECK_VMAX, NECK_VMAX)
-        return self.neck_deg + self.neck_vel * dt
+        """Move toward the tracking goal without crossing it."""
+        error = goal - self.neck_deg
+        if self.neck_vel * error < 0:
+            self.neck_vel = 0.0
+        acceleration = FOLLOW_W ** 2 * error - 2 * FOLLOW_W * self.neck_vel
+        self.neck_vel = clamp(self.neck_vel + acceleration * dt, -FOLLOW_NECK_SPEED, FOLLOW_NECK_SPEED)
+        step = self.neck_vel * dt
+        if error == 0 or (step * error > 0 and abs(step) >= abs(error)):
+            self.neck_vel = 0.0
+            return goal
+        return self.neck_deg + step
 
     def rest(self):
         self.bus.write({**wing_pos(WING_MIN), **neck_pos(0)}, SPEED_SLOW * 2, ACC_NORMAL)
@@ -317,56 +338,45 @@ class MoodPlayer(threading.Thread):
                 self.move(v, 0.5, smooth, neck=0)
 
     def idle(self, v):
-        # Null state: present and attentive, nothing special going on.
-        # The neck follows the person on the spring; with no one to follow it glances about
-        # (the spring gives each glance a quick start and a small overshoot). The wings say
-        # hello with a full flap, flick when someone reappears and ruffle now and then.
-        plan = [(0.12, WING_MAX, smooth), (0.14, WING_MIN, smooth)]
-        flick = [(0.08, 18, snap_out), (0.14, WING_MIN, smooth)]
-        ruffle = [(0.08, 16, snap_out), (0.08, 9, smooth), (0.07, 14, snap_out), (0.12, WING_MIN, smooth)]
-
-        goal, seen_seq, last_seen = self.neck_deg, self.target_seq, -math.inf
-        next_glance = next_ruffle = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
+        # Send one endpoint at full servo speed per wing stroke while streaming the neck separately.
+        flap = (WING_MAX, WATCH_WING_MIN)
+        pending = list(flap)
+        stroke_end = -math.inf
+        wing_start = wing_target = self.wing_deg
+        goal = clamp(self.neck_deg, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        seen_seq, last_seen = -1, -math.inf
+        next_flap = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
         self.neck_vel = 0.0
-        seg = None                       # (start, dur, from, to, curve)
         last = time.monotonic()
         while True:
             now = time.monotonic()
             dt, last = min(0.05, now - last), now
-            # neck: follow a fresh reading, or glance about when nobody has been seen for a while
             x = self.target_x
             if self.target_seq != seen_seq:
                 seen_seq = self.target_seq
                 if x is not None:
-                    if now - last_seen > 1.5 and not plan and seg is None:
-                        plan += flick
+                    if now - last_seen > 1.5 and not pending and now >= stroke_end:
+                        pending.extend(flap)
                     last_seen = now
-                    if abs(x) > 0.08:                      # dead zone near centre
-                        goal = clamp(self.neck_deg + x * CAMERA_HALF_FOV * FOLLOW_GAIN,
-                                     -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
-            following = now - last_seen < 2.0
-            if not following and now >= next_glance:
-                step = random.uniform(15, 40) * random.choice((-1, 1))
-                goal = clamp(goal + step if abs(goal + step) <= GLANCE_LIMIT else goal - step,
-                             -GLANCE_LIMIT, GLANCE_LIMIT)
-                next_glance = now + random.uniform(1.2, 2.8) * self.tempo
-            if now >= next_ruffle:
-                if not plan and seg is None:
-                    plan += ruffle
-                next_ruffle = now + random.uniform(4.0, 8.0) * self.tempo
-            # wings: work through the plan
-            if seg is None and plan:
-                dur, to, curve = plan.pop(0)
-                seg = (now, self.stretch(dur, curve, to - self.wing_deg), self.wing_deg, to, curve)
-            wing = self.wing_deg
-            if seg:
-                start, dur, w0, w1, curve = seg
-                t = min(1.0, (now - start) / dur)
-                wing = w0 + (w1 - w0) * curve(t)
-                if t >= 1.0:
-                    seg = None
-            limit = FOLLOW_NECK_LIMIT if following else GLANCE_LIMIT
-            self.pose(wing, clamp(self.follow(goal, dt), -limit, limit))
+                    offset = math.copysign(max(0.0, abs(x) - FOLLOW_DEADBAND), x)
+                    goal = clamp(self.neck_deg + offset * CAMERA_HALF_FOV * FOLLOW_GAIN,
+                                 -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+            if now - last_seen >= 2.0:
+                goal = 0.0
+            if now >= next_flap:
+                if not pending and now >= stroke_end:
+                    pending.extend(flap)
+                next_flap = now + random.uniform(4.0, 8.0) * self.tempo
+
+            progress = clamp(1 - (stroke_end - now) / WATCH_WING_STROKE_S, 0.0, 1.0)
+            self.wing_deg = wing_start + (wing_target - wing_start) * progress
+            if pending and now >= stroke_end:
+                wing_start, wing_target = self.wing_deg, pending.pop(0)
+                self.bus.write(wing_pos(wing_target), STREAM_SPEED, STREAM_ACC)
+                stroke_end = now + WATCH_WING_STROKE_S
+
+            self.neck_deg = clamp(self.follow(goal, dt), -NECK_LIMIT, NECK_LIMIT)
+            self.bus.write(neck_pos(self.neck_deg), STREAM_SPEED, STREAM_ACC)
             self.tick(v)
 
     def sad(self, v):
@@ -445,7 +455,7 @@ def run_keyboard(player):
 # Face situation (eyes/behavior.py mode) -> servo mood. The eyes decide; the servos follow.
 # Four states: happy/excited, angry, sad (nobody there) and idle, the null state for everything else.
 FACE_MOODS = {
-    "idle": "sad",             # the eyes' idle means nobody is there
+    "idle": "idle",            # keep the neck centered when nobody is there
     "happy": "happy",          # pat: happy crescents
     "angry": "angry",          # phone glare
 }

@@ -121,11 +121,12 @@ def run_hardware(config, fps, stats, simple=False):
         if brain.mode != announced or now >= next_announce:
             send(face_event(brain, now), servos_path)  # never blocks; a no-op without the servos
             announced, next_announce = brain.mode, now + ANNOUNCE_S
-        key = tuple(round(v, 3) for v in pose.astuple())
+        watching = brain.mode in ("idle", "tracking")
+        key = (watching, *(round(v, 3) for v in pose.astuple()))
         jobs = []
         if key != last_key:                          # a settled face costs nothing
             last_key = key
-            images = {n: renderers[n].render(pose) for n in EYES}
+            images = {n: renderers[n].render(pose, watching=watching) for n in EYES}
             frame = {n: st7735.rgb565(images[n]) for n in EYES}
             jobs = [pool.submit(displays[n].show, frame[n]) for n in EYES if frame[n] != last[n]]
             for job in jobs:
@@ -178,7 +179,8 @@ def simulate(config, fps, seconds, timeline, seed=1):
             brain.handle(timeline[i][1], now)
             i += 1
         pose = brain.update(now)
-        yield now, brain.mode, renderers["left"].render(pose), renderers["right"].render(pose)
+        watching = brain.mode in ("idle", "tracking")
+        yield now, brain.mode, *(renderers[n].render(pose, watching=watching) for n in EYES)
 
 
 def compose(left, right, label=None):

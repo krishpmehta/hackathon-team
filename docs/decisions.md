@@ -2,6 +2,8 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Normal watching uses smaller eye glances and slower gaze changes. The neck corrects outside the central 12% of the camera image, with a ±10° target range and a 20°/s cap.
+
 - [2026-12-06] · Trigger the sparkly eyes at a measured 80 cm or closer. Rearm at 95 cm and require a valid depth reading.
 
 - [2026-12-06] · Demo eyes watch and glance, glare when a phone is detected, and sparkle for four seconds inside 45 cm. A step back to 60 cm rearms the close reaction.

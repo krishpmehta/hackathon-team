@@ -1,10 +1,11 @@
+import math
 import os
 import random
 import socket
 import tempfile
 import unittest
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageStat
 
 from behavior import Behavior, PAT_S
 import client
@@ -24,6 +25,23 @@ def person(b, now, x=0.0):
 class BehaviorTests(unittest.TestCase):
     def test_idle_without_events(self):
         self.assertEqual(brain().situation(5)[0], "idle")
+
+    def test_simple_glance_stays_near_tracking_gaze(self):
+        b = Behavior(rng=random.Random(0), simple=True)
+        b.next_glance = 5
+        target = Pose(gx=0.4)
+        glance = b._with_glance(5, "tracking", target)
+        self.assertGreater(abs(glance.gx - target.gx), 0)
+        self.assertLessEqual(abs(glance.gx - target.gx), 0.25)
+        ended = b.glance[0]
+        self.assertEqual(b._with_glance(ended, "tracking", target), target)
+        self.assertGreaterEqual(b.next_glance, ended + 4)
+
+    def test_simple_tracking_eases_horizontal_gaze(self):
+        b = Behavior(rng=random.Random(0), simple=True)
+        person(b, 0, x=1)
+        pose = b.update(0.25)
+        self.assertAlmostEqual(pose.gx, 0.75 * (1 - math.exp(-1)))
 
     def test_simple_mode_prioritizes_phone_then_close_then_watching(self):
         b = Behavior(simple=True)
@@ -221,6 +239,14 @@ class RenderTests(unittest.TestCase):
 
     def test_size(self):
         self.assertEqual(self.left.render(Pose()).size, (128, 160))
+
+    def test_watching_palette_brightens_the_eye_and_keeps_dark_pupil(self):
+        pose = Pose()
+        original = self.left.render(pose)
+        bright = self.left.render(pose, watching=True)
+        self.assertGreater(ImageStat.Stat(bright.convert("L")).mean[0],
+                           ImageStat.Stat(original.convert("L")).mean[0] + 20)
+        self.assertEqual(bright.getpixel((64, 80)), original.getpixel((64, 80)))
 
     def test_angry_lids_mirror(self):
         pose = Pose(upper=0.34, tilt=0.62)

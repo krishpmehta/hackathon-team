@@ -39,3 +39,7 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Apply KIT branding and Lucy’s rendered robot eyes to the live phone page · voice · main
 - [x] Simplify Lucy’s demo eyes to watching, phone glare, and close-range sparkle · eyes · main
 - [x] Mirror the robot’s rendered eyes below the reaction heading in Lucy’s View · vision · main
+- [x] Calm Lucy’s tracking gaze and limit normal neck turns · eyes and servos · main
+- [x] Shorten Lucy’s wing-only flaps at the existing speed limit · servos · main
+- [x] Use the calibrated full-speed up-and-down wing stroke while Lucy watches · servos · main
+- [x] Brighten Lucy’s Watching eyes for well-lit rooms · eyes · main

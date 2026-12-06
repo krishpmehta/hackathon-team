@@ -11,10 +11,15 @@ BACKGROUND = (0, 0, 0)          # outside the opening
 SCLERA = (57, 49, 41)            # inside the opening, behind the iris
 IRIS_OUTER = (185, 161, 133)
 IRIS_INNER = (255, 234, 203)
+WATCHING_SCLERA = (233, 212, 192)
+WATCHING_IRIS_OUTER = (255, 241, 220)
+WATCHING_IRIS_INNER = (255, 254, 249)
+WATCHING_LID = (220, 186, 161)
 RED_OUTER = (203, 19, 15)         # angry iris
 RED_INNER = (255, 71, 55)
 PUPIL = (8, 4, 2)
 LID = (91, 76, 65)
+UPPER_LID = (118, 102, 88)
 LID_EDGE = (20, 12, 6)
 HIGHLIGHT = (255, 250, 235)
 
@@ -56,6 +61,7 @@ class EyeRenderer:
         ImageDraw.Draw(self.mask).ellipse(self._box(self.cx, self.cy, self.r), fill=255)
         self.outside = Image.new("RGB", self.big, BACKGROUND)
         self.iris = self._iris_sprite(round(self.r * IRIS))
+        self.iris_watching = self._iris_sprite(round(self.r * IRIS), WATCHING_IRIS_OUTER, WATCHING_IRIS_INNER)
         self.iris_red = self._iris_sprite(round(self.r * IRIS), RED_OUTER, RED_INNER)
         self.blends = {}                  # red amount in 5 % steps -> blended iris, made once each
 
@@ -101,7 +107,7 @@ class EyeRenderer:
         y -= pose.squint * 0.12 * self.r * u * self.inner                 # inner corner a little higher
         return y
 
-    def _draw_lashes(self, draw, pose):
+    def _draw_lashes(self, draw, pose, upper_lid):
         """Five individually curled lashes, drawn against a rounded upper lid."""
         r = self.r
         outward = -self.inner
@@ -116,7 +122,7 @@ class EyeRenderer:
 
         edge = [(self.cx + outward * r * i / 40, lash_line(i / 40))
                 for i in range(-40, 41)]
-        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=(118, 102, 88))
+        draw.polygon([(edge[0][0], 0), *edge, (edge[-1][0], 0)], fill=upper_lid)
         draw.line(edge, fill=LID_EDGE, width=max(1, round(1.7 * self.ss)))
 
         for u, bend, rise in ((0.09, 0.07, 0.34), (0.25, 0.12, 0.35),
@@ -134,15 +140,16 @@ class EyeRenderer:
                 inner.append((px - half, py))
             draw.polygon(outer + inner[::-1], fill=(31, 17, 10))
 
-    def render(self, pose):
-        img = Image.new("RGB", self.big, SCLERA)
+    def render(self, pose, *, watching=False):
+        img = Image.new("RGB", self.big, WATCHING_SCLERA if watching else SCLERA)
+        lid = WATCHING_LID if watching else LID
         d = ImageDraw.Draw(img)
         r = self.r
         gx = max(-MAX_HORIZONTAL_GAZE, min(MAX_HORIZONTAL_GAZE, pose.gx))
         ix = round(self.cx + gx * GAZE * r)
         iy = round(self.cy + max(-1, min(1, pose.gy)) * GAZE * r)
         ir = self.iris.width // 2
-        iris = self._iris_for(pose.red)
+        iris = self.iris_watching if watching else self._iris_for(pose.red)
         img.paste(iris, (ix - ir, iy - ir), iris)
         pr = ir * PUPIL_R * max(0.3, pose.pupil)
         d.ellipse(self._box(ix, iy, pr), fill=PUPIL)
@@ -155,13 +162,13 @@ class EyeRenderer:
         width = max(2, self.ss * 2)
         top = [(x, min(self._upper_edge(pose, x), self._lower_edge(pose, x))) for x in xs]
         bottom = [(x, self._lower_edge(pose, x)) for x in xs]
-        d.polygon([(xs[0], -1)] + top + [(xs[-1], -1)], fill=LID)
-        d.polygon([(xs[0], self.big[1] + 1)] + bottom + [(xs[-1], self.big[1] + 1)], fill=LID)
+        d.polygon([(xs[0], -1)] + top + [(xs[-1], -1)], fill=lid)
+        d.polygon([(xs[0], self.big[1] + 1)] + bottom + [(xs[-1], self.big[1] + 1)], fill=lid)
         d.line(top, fill=LID_EDGE, width=width)
         if pose.lower > 0.02 or pose.squint > 0.02:
             d.line(bottom, fill=LID_EDGE, width=width)
 
-        self._draw_lashes(d, pose)
+        self._draw_lashes(d, pose, WATCHING_LID if watching else UPPER_LID)
         img = Image.composite(img, self.outside, self.mask)
         if self.ss > 1:
             img = img.reduce(self.ss)

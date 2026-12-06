@@ -63,6 +63,11 @@ RIGHT_GLANCE_CHANCE = 0.78
 RIGHT_GLANCE_REACH = (1.65, 1.95)
 LEFT_GLANCE_REACH = (1.3, 1.6)
 
+SIMPLE_TRACK_GAIN = 0.75
+SIMPLE_GAZE_TAU = 0.25
+SIMPLE_GLANCE_PAUSE = (4.0, 7.0)
+SIMPLE_GLANCE_REACH = (0.12, 0.24)
+
 
 class Behavior:
     def __init__(self, now=0.0, rng=None, *, simple=False):
@@ -146,7 +151,7 @@ class Behavior:
                 return "drive excited", DRIVE_POSES["excited"]
             if now < self.person_until:
                 gx, gy = self.person
-                return "tracking", _with(POSES["attentive"], gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
+                return "tracking", _with(POSES["attentive"], gx=SIMPLE_TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
             return "idle", POSES["idle"]
         if self.voice_next and now >= self.voice_next[1]:
             self.voice, self.voice_next = self.voice_next, None
@@ -176,21 +181,31 @@ class Behavior:
 
     def _with_glance(self, now, mode, target):
         """Overlay a short sideways look on the current active expression."""
-        if mode in ("angry", "drive angry") or (mode == "idle" and not self.simple) or now < self.phone_until:
+        if self.simple:
+            glance_allowed = mode in ("idle", "tracking")
+        else:
+            glance_allowed = (mode not in ("idle", "angry", "drive angry")
+                              and now >= self.phone_until)
+        if not glance_allowed:
             self.glance = self.next_glance = None
             return target
         if self.glance and now >= self.glance[0]:
             self.glance = self.next_glance = None
         if self.next_glance is None:
-            self.next_glance = now + self.rng.uniform(*GLANCE_PAUSE)
+            self.next_glance = now + self.rng.uniform(*(SIMPLE_GLANCE_PAUSE if self.simple else GLANCE_PAUSE))
         if self.glance is None and now >= self.next_glance:
             until = now + self.rng.uniform(*GLANCE_HOLD)
-            if self.rng.random() < RIGHT_GLANCE_CHANCE:
+            if self.simple:
+                offset = self.rng.uniform(*SIMPLE_GLANCE_REACH) * self.rng.choice((-1, 1))
+            elif self.rng.random() < RIGHT_GLANCE_CHANCE:
                 offset = self.rng.uniform(*RIGHT_GLANCE_REACH)
             else:
                 offset = -self.rng.uniform(*LEFT_GLANCE_REACH)
             self.glance = (until, offset)
-        return _with(target, gx=self.glance[1]) if self.glance else target
+        if not self.glance:
+            return target
+        offset = self.glance[1]
+        return _with(target, gx=target.gx + offset if self.simple else offset)
 
     # Animation ------------------------------------------------------------
     def update(self, now):
@@ -203,7 +218,12 @@ class Behavior:
             self.mode = mode
         target = self._with_glance(now, mode, target)
         alpha = 1 - math.exp(-dt * SPEED.get(mode, DEFAULT_SPEED))
-        self.pose = self.pose.eased(target, alpha)
+        pose = self.pose.eased(target, alpha)
+        if self.simple and mode in ("idle", "tracking"):
+            gaze_alpha = 1 - math.exp(-dt / SIMPLE_GAZE_TAU)
+            pose = _with(pose, gx=self.pose.gx + gaze_alpha * (target.gx - self.pose.gx),
+                         gy=self.pose.gy + gaze_alpha * (target.gy - self.pose.gy))
+        self.pose = pose
 
         if now >= self.next_blink:
             if mode not in NO_AUTO_BLINK:                  # hold the stare and the smile
