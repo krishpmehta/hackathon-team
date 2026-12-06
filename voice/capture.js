@@ -1,7 +1,25 @@
 const captureModules = new WeakMap();
 const wavSampleRate = 16000;
 
-async function startCapture(context, stream) {
+// Durations follow the audio clock even when the browser batches worklet messages.
+function createPauseDetector() {
+  let voiced = 0, quiet = 0, heardSpeech = false, ended = false;
+  return (rms, seconds) => {
+    if (ended) return false;
+    if (rms >= 0.012) {
+      voiced += seconds;
+      quiet = 0;
+      if (voiced >= 0.12) heardSpeech = true;
+    } else {
+      voiced = 0;
+      quiet += seconds;
+    }
+    ended = heardSpeech && quiet >= 1.2;
+    return ended;
+  };
+}
+
+async function startCapture(context, stream, onActivity) {
   if (!context.audioWorklet || typeof AudioWorkletNode !== 'function') {
     throw new Error('This browser does not support microphone recording. Open the HTTPS address in an up-to-date browser.');
   }
@@ -35,9 +53,24 @@ async function startCapture(context, stream) {
     finish(error);
   }
 
+  const detectPause = createPauseDetector();
   node.port.onmessage = ({data}) => {
     if (data === 'stopped') close();
-    else chunks.push(data);
+    else {
+      chunks.push(data);
+      if (!onActivity || result || closed) return;
+      const windowSize = Math.round(context.sampleRate * 0.02);
+      let peak = 0, finishedTurn = false;
+      for (let start = 0; start < data.length; start += windowSize) {
+        const end = Math.min(start + windowSize, data.length);
+        let power = 0;
+        for (let i = start; i < end; i++) power += data[i] * data[i];
+        const rms = Math.sqrt(power / (end - start));
+        peak = Math.max(peak, rms);
+        if (detectPause(rms, (end - start) / context.sampleRate)) finishedTurn = true;
+      }
+      onActivity(peak, finishedTurn);
+    }
   };
   node.onprocessorerror = () => close(new Error('Microphone recording failed. Try again.'));
   source.connect(node);

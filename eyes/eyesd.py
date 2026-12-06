@@ -11,6 +11,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import Path
 import signal
 import socket
 import sys
@@ -77,12 +78,15 @@ def drain(sock, brain, now, limit=256):
             print("eyes: ignored event:", exc, file=sys.stderr)
 
 
-def run_hardware(config, fps, stats):
+def run_hardware(config, fps, stats, simple=False):
     renderers = {n: EyeRenderer(config["eyes"][n], config.get("supersample", 2)) for n in EYES}
     path = socket_path()
+    preview = Path(path).with_suffix(".jpg")
+    next_preview = 0.0
+    images = {}
     sock = open_socket(path)                          # first, so a second daemon stops here
     displays = {n: st7735.Display(config["eyes"][n]) for n in EYES}
-    brain = Behavior(time.monotonic())
+    brain = Behavior(time.monotonic(), simple=simple)
     pool = ThreadPoolExecutor(2)
     last = {n: None for n in EYES}
     last_key = None
@@ -121,11 +125,21 @@ def run_hardware(config, fps, stats):
         jobs = []
         if key != last_key:                          # a settled face costs nothing
             last_key = key
-            frame = {n: st7735.rgb565(renderers[n].render(pose)) for n in EYES}
+            images = {n: renderers[n].render(pose) for n in EYES}
+            frame = {n: st7735.rgb565(images[n]) for n in EYES}
             jobs = [pool.submit(displays[n].show, frame[n]) for n in EYES if frame[n] != last[n]]
             for job in jobs:
                 job.result()
             last.update(frame)
+        if images and now >= next_preview:
+            next_preview = now + .2
+            try:
+                pending_preview = preview.with_suffix(".tmp")
+                compose(images["left"], images["right"]).save(pending_preview, format="JPEG", quality=78)
+                pending_preview.replace(preview)
+            except OSError:
+                # The physical panels can keep running if a preview cannot be written.
+                pass
         frames += 1
         pushes += len(jobs)
         busy += time.monotonic() - now
@@ -219,7 +233,7 @@ def main():
     if a.sim or a.sheet:
         run_sim(config, fps, a)
     else:
-        run_hardware(config, fps, a.stats)
+        run_hardware(config, fps, a.stats, simple=config.get("simple", False))
 
 
 if __name__ == "__main__":

@@ -25,6 +25,18 @@ class BehaviorTests(unittest.TestCase):
     def test_idle_without_events(self):
         self.assertEqual(brain().situation(5)[0], "idle")
 
+    def test_simple_mode_prioritizes_phone_then_close_then_watching(self):
+        b = Behavior(simple=True)
+        person(b, 0)
+        b.handle({"type": "voice", "state": "listening"}, 0)
+        self.assertEqual(b.situation(0.1)[0], "tracking")
+        b.handle({"type": "close", "for_s": 4}, 0.2)
+        self.assertGreater(b.situation(0.3)[1].sparkle, 0)
+        b.handle({"type": "phone", "seen": True}, 0.4)
+        self.assertEqual(b.situation(0.5)[0], "angry")
+        self.assertGreater(b.situation(2)[1].sparkle, 0)
+        self.assertEqual(b.situation(4.3)[0], "idle")
+
     def test_greets_once_then_tracks(self):
         b = brain()
         person(b, 1.0)

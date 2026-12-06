@@ -1,6 +1,6 @@
 # Talk to the Raspberry Pi
 
-Open the full demo invite on your phone. Type a question and tap **Send**, or tap **Start recording**, allow microphone access, then tap **Finish question**. The invite grants access automatically. If you open the bare site address, the page asks for the pairing code.
+Open the full demo invite on your phone. Type a question and tap **Send**, or tap **Tap to talk** and allow microphone access. Ask your question and pause briefly to send it, or tap **Send now**. The invite grants access automatically. If you open the bare site address, the page asks for the pairing code.
 
 ## Where each part runs
 
@@ -9,13 +9,27 @@ Open the full demo invite on your phone. Type a question and tap **Send**, or ta
 | Phone browser | Your phone | Shows the conversation, records microphone audio as WAV, sends typed or spoken questions, and plays the reply. A Bluetooth speaker paired with the phone can play the reply. The phone chooses the active microphone. |
 | Voice app | Raspberry Pi 5 | Serves the page and API, checks pairing, and keeps recent conversation turns in memory for each browser session. Refreshing starts a new conversation. |
 | Speech recognition | Raspberry Pi 5 | Whisper tiny.en, through `whisper.cpp`, transcribes English audio locally. Typed questions skip transcription. |
-| Reply generation | Raspberry Pi 5 | Qwen2.5 1.5B Q4_K_M, through `llama.cpp`, generates replies locally using recent conversation turns. |
-| Voice synthesis | ElevenLabs | The Pi sends generated reply text to ElevenLabs. ElevenLabs returns speech audio, which the Pi relays to the browser. |
+| Reply generation | Raspberry Pi 5 | Qwen2.5 1.5B or Llama 3.2 3B Instruct (both Q4_K_M), through `llama.cpp`, generates replies locally using recent conversation turns. |
+| Voice synthesis | Raspberry Pi 5 or ElevenLabs | Local mode speaks each generated phrase with Piper Lessac. The optional ElevenLabs provider uses the configured cloud voice. |
 | Public HTTPS link | Cloudflare and the Mac | Cloudflare provides the HTTPS address. The temporary connector runs on the Mac and sends requests through its SSH tunnel to the Pi. |
 
-The browser sends recordings and typed questions to the Pi through Cloudflare when guests use the public link. The models run on the Pi. Spoken replies require the Pi's internet connection and working ElevenLabs credentials. The temporary public link also needs the Mac, its SSH tunnel, and the Cloudflare connector to stay online. If speech synthesis fails after the Pi generates a reply, the browser can still show the reply text.
+The browser sends recordings and typed questions to the Pi through Cloudflare when guests use the public link. The models run on the Pi. Piper needs no network or credentials after installation. ElevenLabs requires internet and its own credentials. The temporary public link also needs the Mac, its SSH tunnel, and the Cloudflare connector to stay online. If speech synthesis fails after the Pi generates a reply, the browser can still show the reply text.
 
 The Pi was tested with a recorded question followed by a typed follow-up. It transcribed the recording, recalled the name, and returned ElevenLabs audio. The public link was also tested with a typed question. Microphone and Bluetooth playback on a physical iPhone still need a device check. [Deployment and test notes](../docs/handoffs/feat-pi-voice.md)
+
+## Use local speech
+
+On an already prepared Pi, from the updated voice directory:
+
+```sh
+bash setup-local.sh qwen
+python3 configure.py --tts piper --llm qwen
+systemctl --user restart pi-voice.service
+```
+
+For the 3B comparison, run `bash setup-local.sh llama3b` and `python3 compare-local.py qwen llama3b`. This starts a temporary llama-server on a separate port for each model and sends five identical typed questions, including two follow-ups. It reports the answers and time until the first synthesized audio bytes. Camera and eyes can stay active. Listen on a paired phone to check microphone, playback and answer quality. To select the larger model for the demo, run `python3 configure.py --tts piper --llm llama3b` and restart the service. Switch back with `--llm qwen`.
+
+The installer selects a Piper binary matching the Pi's userspace and downloads its English Lessac medium voice and model card. It uses ffmpeg to convert Piper output to the phone's 24 kHz mono format. The 3B model requires about 2 GB of extra disk space. Existing ElevenLabs configurations keep their provider until you select Piper. Fresh installations default to Piper.
 
 ## Give Lucy your own voice and personality
 
@@ -29,11 +43,13 @@ systemctl --user restart pi-voice.service
 
 The voice-only command preserves the existing API key, pairing code, and other settings. For first-time setup, run `python3 configure.py` to enter both the key and voice ID. The speech model is ElevenLabs Flash v2.5.
 
-To shape Lucy’s wording, put a short plain-text description in `~/.config/pi-voice/personality.txt` on the Pi. For example, “Lucy has a dry sense of humor. Use it sparingly. When someone sounds upset, answer gently.” The next turn reads the file. With no character notes Lucy uses her default friendly, curious owl personality.
+Lucy chooses a reply ID for each visitor question. Only lines in [booth-replies.json](booth-replies.json) are sent to speech. Edit that file alongside the Pi’s robot.py to change her spoken repertoire.
 
-The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. To audition earlier phrasing, set `VOICE_EARLY_CLAUSE=1` in the Pi voice environment file and restart the service. This allows the first speech request at a comma, colon, or semicolon after four words. The default keeps sentence boundaries and the existing long-phrase fallback.
+[Lucy’s character guide](personality.txt) describes her identity, topics, and tone. The spoken lines in the reply list implement that guide. To change what visitors hear, edit the reply list. Each key names a visitor intent and each value contains the exact spoken answer. The phone-camera greeting is defined separately in phone.py.
 
-When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Start recording** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
+The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. Speech starts at an opening clause or after six complete words in a longer opening. Later sentences are queued in order while the model continues writing. The phone schedules incoming audio immediately and keeps the full reply for replay. Set `VOICE_EARLY_CLAUSE=0` to restore sentence-based opening phrases.
+
+When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Tap to talk** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
 
 ## Install on the Pi
 
@@ -41,7 +57,7 @@ From this checkout on the Mac, copy the voice directory. These commands assume k
 
 ```sh
 ssh bird@100.101.144.87 'mkdir -p ~/pi-voice'
-scp voice/*.py voice/*.sh voice/*.js voice/phone.html bird@100.101.144.87:~/pi-voice/
+scp voice/*.py voice/*.sh voice/*.js voice/booth-replies.json voice/phone.html bird@100.101.144.87:~/pi-voice/
 ```
 
 Then run on the Pi:
@@ -49,11 +65,11 @@ Then run on the Pi:
 ```sh
 cd ~/pi-voice
 bash setup-pi.sh
-python3 configure.py
+python3 configure.py --tts piper --llm qwen
 bash start-pi.sh
 ```
 
-On a 32-bit armhf installation with a 64-bit kernel, setup uses the AArch64 cross-compiler and its runtime libraries. On a 64-bit installation it uses the native compiler. Setup builds pinned releases of llama.cpp and whisper.cpp and downloads their models. Enter the key and an accessible voice ID at the Pi terminal. Start prints a temporary phone pairing code after both models are ready. Keep it running for the session. Ctrl-C stops the servers and clears phone conversation history. Each SSH chat has separate history.
+On a 32-bit armhf installation with a 64-bit kernel, setup uses the AArch64 cross-compiler and its runtime libraries. On a 64-bit installation it uses the native compiler. Setup builds pinned releases of llama.cpp and whisper.cpp and downloads their models. The local profile uses no API key. Start prints a temporary phone pairing code after both models are ready. Keep it running for the session. Ctrl-C stops the servers and clears phone conversation history. Each SSH chat has separate history.
 
 ## Open on the phone
 
@@ -73,7 +89,7 @@ ssh -N -L 8765:127.0.0.1:8765 bird@100.101.144.87
 
 ## Acceptance run
 
-1. Say “My name is Maya.” Wait for playback to finish. Ask “What’s my name?” and listen for “Maya.”
+1. Ask “How do owls find mice in the dark?” and then “Explain that more simply.” Listen for the simpler hunting explanation. Ask for a pancake recipe and listen for the booth redirect.
 2. Ask five short questions with the models warm. The page shows upload plus acknowledgement, transcription, time to the first generated phrase, and time from finishing recording to scheduled playback. Record the displayed five-turn median and slowest time. Device and Bluetooth playback buffers can add audible delay.
 3. Try a silent turn and another question. For an ElevenLabs failure, verify the reply text stays visible, the voice error appears, and recording is available again.
 
@@ -94,6 +110,16 @@ python3 voice/mac.py bird@100.101.144.87 --wav name.wav recall.wav
 python3 voice/mac.py bird@100.101.144.87 --device 0
 ```
 
-WAV fixtures must be uncompressed 16 kHz, mono, signed 16-bit. Transcript, reply, and timing print on the Mac. The speaker route starts counting playback at the first audio write accepted by ALSA. Both routes use one ElevenLabs streaming request per generated phrase and keep the last six completed exchanges in memory.
+WAV fixtures must be uncompressed 16 kHz, mono, signed 16-bit. Transcript, reply, and timing print on the Mac. The speaker route starts counting playback at the first audio write accepted by ALSA. Both routes synthesize each generated phrase with the selected provider and keep the last six completed exchanges in memory.
 
 Run the local tests from the checkout with `python3 -m unittest discover -s voice -v`.
+
+### Preview without switching the live QR service
+
+The Pi test copy lives in `~/pi-voice-local-check`. To try Piper with the running Qwen and Whisper servers, launch a separate phone backend from that directory. It prints its own pairing code and uses a separate conversation history.
+
+```sh
+VOICE_HTTP_PORT=8766 VOICE_TTS=piper python3 phone.py
+```
+
+On the Mac, run `ssh -N -L 8766:127.0.0.1:8766 bird@100.101.144.87`, open `http://localhost:8766`, and enter the preview code. Stop the preview with Ctrl-C. It shares inference capacity and robot eye events with the live service, so schedule interactive tests between demos.

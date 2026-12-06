@@ -3,8 +3,9 @@
 1. Introduce Lucy as an interactive owl robot running on a Raspberry Pi 5.
 2. Move across the camera view and show the eye gaze following a person.
 3. Hold a phone near the detected person to show the angry squint.
-4. Use the phone conversation page to ask a question and show listening, thinking, and the reply expression.
-5. Demonstrate the calibrated wing and neck gestures through the servo controller.
+4. Lower the phone and come within 80 cm to show Lucy’s wide, sparkly eyes.
+5. Ask a question through the phone conversation page.
+6. Demonstrate the calibrated wing and neck gestures through the servo controller.
 
 Check the camera adapter, voice service, pairing code, and servo calibration before presenting. The end-to-end MQTT coordinator is pending, as recorded in the [architecture](architecture.md).
 

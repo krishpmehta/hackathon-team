@@ -13,6 +13,7 @@ set OWL_HEAD_DIR if head/ is not next to vision/.
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -83,6 +84,8 @@ REACTIONS_PAGE = r"""<!doctype html>
   #log { list-style: none; margin: 0; padding: 0; }
   #log li { padding: 7px 0; color: var(--text); font-size: 14px; }
   #log li:nth-child(n+3) { color: var(--muted); }
+  #eye-preview { display:block; width:min(100%, 280px); aspect-ratio:280/160; margin:.5rem 0 0; border-radius:12px; background:#1e1e1e; }
+  #eye-preview[hidden] { display:none; }
   .card { position: relative; }
   .card img, .card canvas { display: block; width: 100%; }
   .card canvas { position: absolute; top: 0; left: 0; }
@@ -93,6 +96,7 @@ REACTIONS_PAGE = r"""<!doctype html>
 <main>
   <section>
     <h1 id="mood" class="watching">Watching</h1>
+    <img id="eye-preview" alt="Live view of Lucy’s animated eyes" width="280" height="160" hidden>
   </section>
   <div class="card"><img id="v" alt=""><canvas id="c"></canvas></div>
 </main>
@@ -114,7 +118,24 @@ function draw(s) {                                   // the original overlay: ye
   }
   if (s.aim && s.present) { g.fillStyle = '#ffd600'; g.beginPath(); g.arc((s.aim[0] + 1) / 2 * c.width, (s.aim[1] + 1) / 2 * c.height, 9, 0, 7); g.fill(); }
 }
-let logKey = '';
+const eyePreview = $('eye-preview');
+let previewUrl;
+async function updateEyes() {
+  try {
+    const response = await fetch('/eyes.jpg', {cache: 'no-store'});
+    if (response.ok) {
+      const url = URL.createObjectURL(await response.blob());
+      eyePreview.src = url;
+      eyePreview.hidden = false;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = url;
+      return;
+    }
+  } catch (error) {
+    // Hide the preview while the eye renderer is unavailable.
+  }
+  eyePreview.hidden = true;
+}
 async function tick() {
   try {
     const s = await (await fetch('/state', {cache: 'no-store'})).json();
@@ -122,6 +143,7 @@ async function tick() {
     put('mood', s.mood_label);
     if ($('mood').className !== s.mood_key) $('mood').className = s.mood_key;
   } catch (e) {}
+  if (!document.hidden) await updateEyes();
   setTimeout(tick, 200);
 }
 tick();
@@ -140,6 +162,9 @@ class Reactions:
         self.log, self.last = [], {"present": False, "phone": False, "excited": False}
         page = REACTIONS_PAGE.replace("VIEWPORT", str(view_port)).encode()
         owner = self
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        default_socket = Path(runtime) / "owl-eyes.sock" if runtime else Path(f"/tmp/owl-eyes-{os.getuid()}.sock")
+        preview = Path(os.environ.get("OWL_EYES_SOCK", default_socket)).with_suffix(".jpg")
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -150,6 +175,14 @@ class Reactions:
                     body, ctype = page, "text/html; charset=utf-8"
                 elif self.path == "/state":
                     body, ctype = json.dumps(owner.state).encode(), "application/json"
+                elif self.path == "/eyes.jpg":
+                    try:
+                        with preview.open("rb") as frame:
+                            if time.time() - os.fstat(frame.fileno()).st_mtime > 2:
+                                return self.send_error(503, "Eye preview is offline")
+                            body, ctype = frame.read(), "image/jpeg"
+                    except OSError:
+                        return self.send_error(503, "Eye preview is offline")
                 else:
                     return self.send_error(404)
                 self.send_response(200)

@@ -6,7 +6,7 @@ Lucy is an interactive owl robot built around a Raspberry Pi 5. Animated eyes, c
 
 ## Experience
 
-A person approaches Lucy, sees its gaze respond, and asks a question through the phone interface. Lucy shows listening and thinking expressions before replying aloud. Showing a phone triggers a squint. Coming very close can trigger the excited expression. The physical gesture integration is tracked in the [architecture](architecture.md) and [tasks](tasks.md).
+Lucy follows visitors with her eyes and occasionally glances aside. Holding up a phone triggers a red glare. Coming within 80 cm makes her eyes widen and sparkle. Visitors can also ask questions through the phone interface. The physical gesture integration is tracked in the [architecture](architecture.md) and [tasks](tasks.md).
 
 ## Demo
 
