@@ -169,7 +169,7 @@ class Motion(unittest.TestCase):
         return speeds
 
     def test_angry(self):
-        log = self.play("angry", 2.2)
+        log = self.play("angry", 3.0)                   # the full beat lands after the puff
         self.check(log)
         self.assertGreater(max(w for _, w, _ in log), 23)                 # the big flap happened
 
@@ -216,7 +216,7 @@ class Motion(unittest.TestCase):
         after_gap = keep_target(None, 0.35)
         after_crossing = keep_target(-1.0, 4.0)
         self.assertGreater(start, 5)
-        self.assertAlmostEqual(after_gap, start, delta=0.25)
+        self.assertAlmostEqual(after_gap, start, delta=1.5)                  # eases to a stop, no jump
         self.assertLess(after_crossing, -5)
         speeds = self.check(bus.log[1:], Servos.FOLLOW_NECK_LIMIT, streamed_wings=False)
         self.assertLessEqual(max(n for _, n in speeds), Servos.NECK_VMAX * 1.25)  # snaps run at the neck's top speed
@@ -285,7 +285,7 @@ class Motion(unittest.TestCase):
         self.assertGreater(max(w for _, w, _ in log), 20)                 # a deep sigh
 
     def test_full_wing_range(self):
-        for mood, seconds in (("angry", 2.0), ("happy", 1.8)):
+        for mood, seconds in (("angry", 3.0), ("happy", 1.8)):
             wings = [w for _, w, _ in self.play(mood, seconds)]
             self.assertAlmostEqual(max(wings), Servos.WING_MAX, delta=0.3, msg=mood)
             self.assertAlmostEqual(min(wings), Servos.WING_MIN, delta=0.3, msg=mood)

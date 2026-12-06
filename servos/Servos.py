@@ -60,14 +60,19 @@ FOLLOW_LATENCY = 0.18     # s from camera frame to servo, the starting guess; th
 FOLLOW_LEAD = 0.15        # s the neck aims ahead along a moving person's path, to make up for that latency
 FOLLOW_HOLD_S = 0.4       # no new reading this long: stop leading and hold where they were last seen
 FOLLOW_LOST_S = 2.0       # nobody this long: back to centre
-FOLLOW_ACC = 1500         # deg/s^2 a head turn may use: sets how long a turn of a given size takes
-FOLLOW_MIN_T = 0.3        # s, the quickest a head turn is planned to land (shorter is twitchy)
-FOLLOW_REPLAN_DEG = 1.0   # a new reading moves the plan only if it lands this far from the current one
+FOLLOW_ACC = 1200         # deg/s^2 a head turn may use: sets how long a turn of a given size takes
+FOLLOW_MIN_T = 0.45       # s, the quickest a head turn is planned to land (shorter is twitchy)
+FOLLOW_REPLAN_DEG = 1.5   # a new reading moves the plan only if it lands this far from the current one
 FOLLOW_RATE_HEAD_SPEED = 40  # deg/s of head turn at which a reading's speed estimate counts 1/e as much
 LATENCY_CANDIDATES = tuple(0.06 + 0.03 * i for i in range(10))  # s, camera delays tried (0.06-0.33)
-LATENCY_MEMORY = 0.97     # per reading: how slowly the delay scores forget (about 2.5 s at 13 Hz)
+LATENCY_MEMORY = 0.99     # per reading: how slowly the delay scores forget (about 2.5 s at 13 Hz)
+FILTER_ALPHA = 0.35       # how much one reading moves the smoothed bearing
+FILTER_BETA = 0.06        # how much one reading moves the smoothed angular speed
 JUMP_DEG = 6.0            # a reading this far off the person's predicted path is a new place, not speed
-GESTURE_RECENTRE_S = 0.4  # a gesture turn cut short by a mood change glides back over this long
+HEAD_LEAD_EVERY_S = 0.05  # tell the eyes this often how far the head still has to turn
+GESTURE_NECK_MIN_S = 0.6  # a gesture's head turn never takes less: the head sways, it does not flick
+GESTURE_NECK_SCALE = 0.6  # gesture head turns at this share of their written size: reactions stay gentle
+GESTURE_RECENTRE_S = 0.5  # a gesture turn cut short by a mood change glides back over this long
 GESTURE_REPEAT_S = (3.0, 6.0)  # s of calm before a lasting happy or angry mood plays its full gesture again
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
@@ -75,10 +80,10 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
 WATCH_UP_S, WATCH_DOWN_S = 0.3, 0.26  # idle wingbeat, before TEMPO and WING_SPEED: a stronger downstroke
-WING_BOUNCE = 4.0         # a stroke ends already turning back: end acceleration = this x travel / T^2
-NECK_BOUNCE = 3.0         # the same for a gesture's head turn (a full cosine stroke would be 4.93)
+WING_BOUNCE = 2.5         # a stroke ends already turning back: end acceleration = this x travel / T^2
+NECK_BOUNCE = 0.0         # the same for a gesture's head turn (a full cosine stroke would be 4.93)
 MOOD_BOUNCE = {"angry": 1.25, "sad": 0.4}  # angry strokes turn over sharper, sad ones heavier
-SETTLE_S = 0.12           # after a stroke that nothing follows, that turning-back eases out over this long
+SETTLE_S = 0.2            # after a stroke that nothing follows, that turning-back eases out over this long
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
 WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
@@ -311,6 +316,34 @@ def turn_time(distance, acc=FOLLOW_ACC):
     return max(FOLLOW_MIN_T, math.sqrt(5.77 * d / acc), PEAK[smooth] * d / NECK_VMAX)
 
 
+def eyes_socket_path():
+    """Where eyes/eyesd.py listens (the same rules as eyes/client.py)."""
+    if os.environ.get("OWL_EYES_SOCK"):
+        return os.environ["OWL_EYES_SOCK"]
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and os.path.isdir(runtime):
+        return os.path.join(runtime, "owl-eyes.sock")
+    return f"/tmp/owl-eyes-{os.getuid()}.sock"
+
+
+class EyeLink:
+    """Datagrams to the eye daemon. Never blocks, never raises, and does nothing without it."""
+
+    def __init__(self):
+        self.sock = None
+        if hasattr(socket, "AF_UNIX"):
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            self.sock.setblocking(False)
+        self.path = eyes_socket_path() if self.sock else None
+
+    def send(self, event):
+        if self.sock:
+            try:
+                self.sock.sendto(json.dumps(event).encode(), self.path)
+            except OSError:
+                pass
+
+
 class MoodPlayer(threading.Thread):
     """Plays the entry gesture, then loops the steady motion of the current mood.
 
@@ -334,6 +367,8 @@ class MoodPlayer(threading.Thread):
         self.gesture_path = Quintic.still(time.monotonic(), 0.0)
         self.follow_mode = "still"  # what the follow path is doing: track, stop or home
         self.wing_path = Quintic.still(time.monotonic(), WING_MIN)
+        self.eyes = None             # EyeLink when running with the eyes (--face): they lead the head
+        self.next_lead = 0.0
         self.last_step = time.monotonic()
         self.reappeared = False    # someone came into view after a gap (idle greets them with a flap)
         # follow state, kept across moods so the head never loses the person
@@ -412,7 +447,8 @@ class MoodPlayer(threading.Thread):
         return T
 
     def turn_gesture(self, angle, seconds):
-        return self.stroke("gesture_path", clamp(angle, -NECK_LIMIT, NECK_LIMIT), seconds, NECK_BOUNCE)
+        return self.stroke("gesture_path", clamp(angle * GESTURE_NECK_SCALE, -NECK_LIMIT, NECK_LIMIT),
+                           max(seconds, GESTURE_NECK_MIN_S), NECK_BOUNCE)
 
     def flap_to(self, angle, seconds):
         return self.stroke("wing_path", clamp(angle, WING_MIN, WING_MAX), seconds, WING_BOUNCE)
@@ -433,6 +469,12 @@ class MoodPlayer(threading.Thread):
         self.neck_deg = clamp(self.follow_deg + self.gesture_deg, -NECK_LIMIT, NECK_LIMIT)
         self.wing_deg = clamp(self.wing_path.at(now)[0], WING_MIN, WING_MAX)
         self.bus.write({**wing_pos(self.wing_deg), **neck_pos(self.neck_deg)}, STREAM_SPEED, STREAM_ACC)
+        if self.eyes and now >= self.next_lead:
+            # Like a real head, the eyes look where the head is turning before it gets there:
+            # tell them how far it still has to go (degrees, + = toward a positive camera x).
+            heading = clamp(self.follow_path.end(now) + self.gesture_path.end(now), -NECK_LIMIT, NECK_LIMIT)
+            self.eyes.send({"type": "head", "lead": round(heading - self.neck_deg, 2)})
+            self.next_lead = now + HEAD_LEAD_EVERY_S
 
     def tick(self, version):
         if version != self.version:
@@ -460,7 +502,7 @@ class MoodPlayer(threading.Thread):
         d_neck = 0.0 if neck is None else neck - self.gesture_path.end(now)
         dur = self.stretch(seconds, None, d_wing, d_neck)
         if wing is not None:
-            self.flap_to(wing, dur)
+            dur = max(dur, self.flap_to(wing, dur))   # a stroke stretched for speed is let finish
         if neck is not None:
             self.turn_gesture(neck, dur)
         self.until(v, now + dur)
@@ -526,7 +568,7 @@ class MoodPlayer(threading.Thread):
                         k = self.latency_score.index(min(self.latency_score))
                         best = LATENCY_CANDIDATES[k]
                         mine = self.latency_score[LATENCY_CANDIDATES.index(self.latency)]
-                        if best != self.latency and self.latency_score[k] < 0.8 * mine:   # clearly better only
+                        if best != self.latency and self.latency_score[k] < 0.6 * mine:   # clearly better only
                             print(f"camera delay now {best:.2f} s", flush=True)
                             self.latency = best
                 self.latency_last = guesses
@@ -534,22 +576,28 @@ class MoodPlayer(threading.Thread):
                 neck_then = neck_at(shot)
                 bearing = neck_then + x * CAMERA_HALF_FOV
                 elapsed = now - self.last_seen
+                # The person's bearing and angular speed, smoothed by an alpha-beta filter: each
+                # reading nudges a prediction instead of replacing it, so camera noise never
+                # reaches the head. A big miss is a new place: start again from there.
                 if self.last_bearing is None or elapsed > FOLLOW_HOLD_S:
-                    self.angular_rate = 0.0
-                elif abs(bearing - (self.last_bearing + self.angular_rate * elapsed)) > JUMP_DEG:
-                    self.angular_rate = 0.0                           # a jump to a new place, not speed
-                elif elapsed > 0:
-                    rate = clamp((bearing - self.last_bearing) / elapsed, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
-                    # A reading shot while the head was turning fast says little about the person's
-                    # speed (any error in the delay shows up as false motion), so it counts less.
-                    before = next((n for t, n in reversed(history) if t <= shot - 0.05), neck_then)
-                    trust = math.exp(-abs(neck_then - before) / 0.05 / FOLLOW_RATE_HEAD_SPEED)
-                    self.angular_rate += trust * (1 - math.exp(-elapsed / FOLLOW_RATE_TAU)) * (rate - self.angular_rate)
-                self.last_bearing = bearing
+                    self.last_bearing, self.angular_rate = bearing, 0.0
+                else:
+                    predicted = self.last_bearing + self.angular_rate * elapsed
+                    miss = bearing - predicted
+                    if abs(miss) > JUMP_DEG:
+                        self.last_bearing, self.angular_rate = bearing, 0.0
+                    else:
+                        # A reading shot while the head turned fast says little about the person's
+                        # speed (any error in the delay shows up as false motion), so it counts less.
+                        before = next((n for t, n in reversed(history) if t <= shot - 0.05), neck_then)
+                        trust = math.exp(-abs(neck_then - before) / 0.05 / FOLLOW_RATE_HEAD_SPEED)
+                        self.last_bearing = predicted + FILTER_ALPHA * miss
+                        self.angular_rate = clamp(self.angular_rate + trust * FILTER_BETA * miss / max(elapsed, TICK),
+                                                  -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
                 self.last_seen = now
                 # Where the person is now (the reading is self.latency old) and a little ahead.
                 # Inside the deadband the head keeps its plan, so it rests instead of hunting.
-                target = bearing + self.angular_rate * (self.latency + FOLLOW_LEAD)
+                target = self.last_bearing + self.angular_rate * (self.latency + FOLLOW_LEAD)
                 follow_now = self.follow_path.end(now)
                 off_centre = abs(x) > FOLLOW_DEADBAND or abs(self.angular_rate) > 3.0
                 if not off_centre:
@@ -600,9 +648,9 @@ class MoodPlayer(threading.Thread):
             self.move(v, 0.08, wing=wing_at(0.5), neck=side)
             self.move(v, 0.10, wing=wing_at(0.1))
         self.move(v, 0.10, wing=WING_MIN, neck=0)
-        # 2. puff up: the wings rise and hold high, trembling, while the head shakes in time
+        # 2. puff up: the wings rise and hold high, heaving
         self.move(v, 0.22, wing=wing_at(0.85))
-        self.shudder(v, 0.5, amp=2.5, hz=8, neck_amp=4)
+        self.shudder(v, 0.8, amp=3, hz=3)                   # a slow, heavy heave
         # 3. the big beat: a wind-up dip, the full stroke up, then a slam down that rebounds
         self.move(v, 0.12, wing=wing_at(0.6))
         self.move(v, 0.2, wing=WING_MAX)
@@ -631,12 +679,14 @@ class MoodPlayer(threading.Thread):
 
     def happy_display(self, v):
         # four full flaps that get quicker, each with a little pop back from the top;
-        # the head wiggles widely from side to side along with them
+        # the head sways from side to side along with them
         side = random.choice((-1, 1))
-        for up, down in ((0.16, 0.15), (0.14, 0.13), (0.12, 0.12), (0.11, 0.11)):
-            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side)   # turns over at the top: the pop
+        for i, (up, down) in enumerate(((0.16, 0.15), (0.14, 0.13), (0.12, 0.12), (0.11, 0.11))):
+            # the head sways once per two flaps, so it glides instead of flicking with each beat
+            self.move(v, up, smooth, wing=WING_MAX, neck=16 * side if i % 2 == 0 else None)
             self.move(v, down, smooth, wing=WING_MIN)
-            side = -side
+            if i % 2:
+                side = -side
         # bouncy landing, head back to centre with an overshoot
         self.move(v, 0.12, overshoot, neck=0)
         self.move(v, 0.10, snap_out, wing=wing_at(0.57))
@@ -879,6 +929,7 @@ def main():
         elif args.demo:
             run_demo(player)
         elif args.face:
+            player.eyes = EyeLink()          # the eyes lead the head's turns
             run_face(player)
         else:
             run_mqtt(player)

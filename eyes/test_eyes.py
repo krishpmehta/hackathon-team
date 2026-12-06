@@ -7,7 +7,7 @@ import unittest
 
 from PIL import Image, ImageChops, ImageStat
 
-from behavior import Behavior, PAT_S, TRACK_GAIN
+from behavior import Behavior, PAT_S, TRACK_GAIN, SIMPLE_TRACK_GAIN
 import client
 import eyesd
 from render import EyeRenderer, Pose
@@ -42,8 +42,11 @@ class BehaviorTests(unittest.TestCase):
     def test_simple_tracking_eases_horizontal_gaze(self):
         b = Behavior(rng=random.Random(0), simple=True)
         person(b, 0, x=1)
-        pose = b.update(0.25)
-        self.assertAlmostEqual(pose.gx, -0.75 * (1 - math.exp(-1)))
+        first = b.update(0.05).gx
+        self.assertLess(abs(first), 0.15)                      # starts gently, no jump
+        gaze = [b.update(0.05 * k).gx for k in range(2, 36)]  # within the 2 s a reading lasts
+        self.assertTrue(all(g >= -0.75 - 1e-6 for g in gaze))   # never swings past the person
+        self.assertAlmostEqual(gaze[-1], -0.75, places=2)       # and arrives
 
     def test_tracking_pupils_follow_through_reactions(self):
         for x in (-0.8, 0.8):
@@ -73,7 +76,7 @@ class BehaviorTests(unittest.TestCase):
         for t in (1.5, 2.0, 2.5):
             person(b, t, x=0.8)
         self.assertEqual(b.situation(2.6)[0], "tracking")
-        self.assertGreater(b.situation(2.6)[1].gx, 0)
+        self.assertLess(b.situation(2.6)[1].gx, 0)        # mirrored on the robot's panels
         person(b, 3.0)                      # still present: no second greeting
         self.assertEqual(b.situation(3.1)[0], "tracking")
 
@@ -140,7 +143,7 @@ class BehaviorTests(unittest.TestCase):
             b.update(now)
             self.assertIsNone(b.glance)                                   # no looking away
             if 20 * 5 <= frame < 20 * 45:
-                self.assertAlmostEqual(b.pose.gx, TRACK_GAIN * 0.4, places=2)
+                self.assertAlmostEqual(b.pose.gx, -SIMPLE_TRACK_GAIN * 0.4, places=2)
         self.assertAlmostEqual(b.pose.gx, 0.0)
 
     def test_every_expression_looks_at_the_person(self):
@@ -153,7 +156,7 @@ class BehaviorTests(unittest.TestCase):
             b.handle(event, 0)
             got, pose = b.situation(0.1)
             self.assertEqual(got, mode)
-            self.assertAlmostEqual(pose.gx, TRACK_GAIN * -0.5)
+            self.assertAlmostEqual(pose.gx, -SIMPLE_TRACK_GAIN * -0.5)
             self.assertAlmostEqual(pose.gy, TRACK_GAIN * 0.2)
         s = Behavior(now=0.0, rng=random.Random(1), simple=True)
         for event, mode in (({"type": "phone", "seen": True}, "angry"), ({"type": "close"}, "drive excited")):

@@ -64,8 +64,14 @@ RIGHT_GLANCE_CHANCE = 0.78
 RIGHT_GLANCE_REACH = (1.65, 1.95)
 LEFT_GLANCE_REACH = (1.3, 1.6)
 
+HEAD_LEAD_GAIN = 0.75      # gaze per camera half-width (34.5 deg) the head still has to turn; the same
+                          # direction and scale as following a person (SIMPLE_TRACK_GAIN)
+HEAD_LEAD_MIN = 1.5       # deg: smaller leads leave the gaze to the face's own rules
+HEAD_LEAD_STALE_S = 0.3   # no word from the servos this long: ignore the lead
+HEAD_HALF_FOV = 34.5      # deg, the camera's half width, as in servos/Servos.py
+GAZE_W = 11.0             # rad/s: the gaze moves on a critically damped spring, so glances, following
+                          # and expression changes glide in and settle without a jump or a wobble
 SIMPLE_TRACK_GAIN = 0.75
-SIMPLE_GAZE_TAU = 0.25
 SIMPLE_GLANCE_PAUSE = (4.0, 7.0)
 SIMPLE_GLANCE_REACH = (0.12, 0.24)
 
@@ -76,6 +82,8 @@ class Behavior:
         self.close_until = -1.0
         self.rng = rng or random.Random()
         self.pose = Pose(**vars(POSES["idle"]))
+        self.gaze_vel = (0.0, 0.0)    # gaze speed, for the spring that moves the eyes
+        self.head_lead, self.head_until = 0.0, -1.0   # degrees the head still has to turn (servos)
         self.mode = "idle"
         self.last = now
         self.pat_until = -1.0
@@ -97,6 +105,12 @@ class Behavior:
     # Events ---------------------------------------------------------------
     def handle(self, event, now):
         kind = event.get("type")
+        if kind == "head":                                # the servos: how far the head still turns
+            try:
+                self.head_lead, self.head_until = float(event.get("lead", 0.0)), now + HEAD_LEAD_STALE_S
+            except (TypeError, ValueError):
+                pass
+            return
         if self.simple and kind not in ("person", "phone", "close"):
             return
         if kind == "close":
@@ -192,7 +206,7 @@ class Behavior:
         if now >= self.person_until:
             return pose
         gx, gy = self.person
-        return _with(pose, gx=TRACK_GAIN * gx, gy=TRACK_GAIN * gy)
+        return _with(pose, gx=-SIMPLE_TRACK_GAIN * gx, gy=TRACK_GAIN * gy)   # mirrored, as on the robot
 
     def _with_glance(self, now, mode, target):
         """Overlay a short sideways look on the current active expression."""
@@ -232,13 +246,24 @@ class Behavior:
                 self._blink(now, SLOW_BLINK_S)               # reopen from the pat with a slow blink
             self.mode = mode
         target = self._with_glance(now, mode, target)
+        if now < self.head_until and abs(self.head_lead) > HEAD_LEAD_MIN:
+            # The eyes go first: they look where the head is turning, and come back to centre
+            # as it arrives, like a real head.
+            target = _with(target, gx=_clamp(-HEAD_LEAD_GAIN * self.head_lead / HEAD_HALF_FOV))
         alpha = 1 - math.exp(-dt * SPEED.get(mode, DEFAULT_SPEED))
         pose = self.pose.eased(target, alpha)
-        if self.simple:
-            gaze_alpha = 1 - math.exp(-dt / SIMPLE_GAZE_TAU)
-            pose = _with(pose, gx=self.pose.gx + gaze_alpha * (target.gx - self.pose.gx),
-                         gy=self.pose.gy + gaze_alpha * (target.gy - self.pose.gy))
-        self.pose = pose
+        # Gaze: a critically damped spring (position and speed), so the eyes never jump with a
+        # camera reading or a glance. Sub-stepped so it stays exact at any frame rate.
+        gx, gy = self.pose.gx, self.pose.gy
+        vx, vy = self.gaze_vel
+        steps = max(1, math.ceil(dt / 0.02))
+        h = dt / steps
+        for _ in range(steps):
+            vx += h * (GAZE_W * GAZE_W * (target.gx - gx) - 2 * GAZE_W * vx)
+            vy += h * (GAZE_W * GAZE_W * (target.gy - gy) - 2 * GAZE_W * vy)
+            gx, gy = gx + h * vx, gy + h * vy
+        self.gaze_vel = (vx, vy)
+        self.pose = _with(pose, gx=gx, gy=gy)
 
         if now >= self.next_blink:
             if mode not in NO_AUTO_BLINK:                  # hold the stare and the smile
