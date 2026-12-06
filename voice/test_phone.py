@@ -1,8 +1,10 @@
 import base64
 import http.client
+import io
 import json
 import threading
 import unittest
+import wave
 from unittest.mock import patch
 
 import phone
@@ -11,22 +13,40 @@ from test_voice import clip
 
 class PhoneTests(unittest.TestCase):
     def test_phone_joke_fires_once_and_rearms_after_cooldown(self):
-        import io
-
         with patch.object(phone, "phone_visible", False), patch.object(
             phone, "last_reaction", -float("inf")
-        ), patch.object(phone, "next_joke", 0), patch.object(
+        ), patch.object(phone, "last_joke", None), patch.object(
+            phone.random, "choice", side_effect=lambda lines: lines[0]
+        ), patch.object(
             phone, "urlopen", side_effect=lambda *a, **k: io.BytesIO(
-                json.dumps({"phone": next(detections)}).encode()
+                json.dumps(next(detections)).encode()
             )
         ):
-            detections = iter([True, True, False, True, False, True])
+            detections = iter([{"phone_text": "Yes"}, {"phone": True}, {"phone_text": "No"},
+                               {"phone_text": "Yes"}, {"phone": False}, {"phone": True}])
             self.assertEqual(phone.phone_reaction(0), phone.PHONE_JOKES[0])
             self.assertIsNone(phone.phone_reaction(13))  # same sighting
             self.assertIsNone(phone.phone_reaction(14))
-            self.assertEqual(phone.phone_reaction(15), phone.PHONE_JOKES[1 % len(phone.PHONE_JOKES)])
+            self.assertEqual(phone.phone_reaction(15), phone.PHONE_JOKES[1])
             self.assertIsNone(phone.phone_reaction(16))
             self.assertIsNone(phone.phone_reaction(17))  # too soon
+
+    def test_phone_reaction_audio_is_louder_and_peak_limited(self):
+        import struct
+
+        samples = struct.pack("<4h", 2000, -4000, 10000, -20000)
+        with patch.object(phone, "joke_audio", {}), patch.object(
+            phone.robot, "stream_phrase", return_value=[samples]
+        ) as synthesize:
+            wav_bytes = phone.reaction_wav(phone.PHONE_JOKES[0])
+            self.assertEqual(phone.reaction_wav(phone.PHONE_JOKES[0]), wav_bytes)
+            synthesize.assert_called_once()
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 24000))
+            louder = struct.unpack("<4h", wav.readframes(4))
+        self.assertGreater(louder[0], 2000)
+        self.assertGreater(abs(louder[-1]), 20000)
+        self.assertLessEqual(max(map(abs, louder)), 29204)
 
     def setUp(self):
         phone.conversations.clear()

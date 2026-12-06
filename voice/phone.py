@@ -1,4 +1,5 @@
 """Loopback HTTP backend for the paired phone, fronted by HTTPS."""
+from array import array
 import base64
 from collections import OrderedDict
 import hmac
@@ -6,9 +7,11 @@ import io
 import json
 import math
 import os
+import random
 import re
 import secrets
 import socket
+import sys
 import threading
 import time
 from urllib.request import urlopen
@@ -37,22 +40,38 @@ busy = threading.Lock()
 EYE_STATES = {"listening", "thinking", "speaking", "idle"}
 
 
-PHONE_JOKES = ("A phone! My favorite way to meet a new voice.",)
+PHONE_JOKES = (
+    "Hey! Is that more interesting than me?",
+    "Eyes up! I put on my best feathers for this.",
+    "Excuse me! Does that thing have wings?",
+    "Oh, we're scrolling? I can do dramatic silence too.",
+    "Tell your phone I'm the main attraction!",
+    "A screen? Bold choice in front of an owl with two of them.",
+    "Hey! If that's a photo, at least get my good side.",
+    "Is your phone going to hoot for you? I didn't think so.",
+    "I see the phone. The phone sees me. Only one of us is impressed.",
+    "Breaking news! Local owl competes with pocket rectangle.",
+)
+REACTION_GAIN = 2.0
+REACTION_PEAK = 29204  # -1 dBFS, leaving headroom for phone playback
 REACTION_COOLDOWN = 12.0
 reaction_lock = threading.Lock()
 phone_visible = False
 last_reaction = -math.inf
-next_joke = 0
+last_joke = None
 joke_audio = {}
 
 
 def phone_reaction(now):
     """Claim one reaction per phone sighting across paired browsers."""
-    global phone_visible, last_reaction, next_joke
+    global phone_visible, last_reaction, last_joke
     try:
         with urlopen("http://127.0.0.1:8091/state", timeout=0.4) as response:
-            detected = json.load(response)["phone"]
-    except (OSError, ValueError, KeyError):
+            state = json.load(response)
+            detected = state.get("phone")
+            if detected is None:
+                detected = {"Yes": True, "No": False}.get(state.get("phone_text"))
+    except (OSError, ValueError, AttributeError, TypeError):
         return None
     with reaction_lock:
         if detected is False:
@@ -64,9 +83,8 @@ def phone_reaction(now):
         if now - last_reaction < REACTION_COOLDOWN:
             return None
         last_reaction = now
-        joke = PHONE_JOKES[next_joke]
-        next_joke = (next_joke + 1) % len(PHONE_JOKES)
-        return joke
+        last_joke = random.choice([joke for joke in PHONE_JOKES if joke != last_joke])
+        return last_joke
 
 
 def reaction_wav(joke):
@@ -74,10 +92,20 @@ def reaction_wav(joke):
         pcm = b"".join(robot.stream_phrase(joke))
         if not pcm or len(pcm) % 2:
             raise ValueError("Invalid reaction audio")
+        samples = array("h", pcm)
+        if sys.byteorder == "big":
+            samples.byteswap()
+        peak = max(map(abs, samples))
+        if not peak:
+            raise ValueError("Silent reaction audio")
+        gain = min(REACTION_GAIN, REACTION_PEAK / peak)
+        boosted = array("h", (round(sample * gain) for sample in samples))
+        if sys.byteorder == "big":
+            boosted.byteswap()
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as wav:
             wav.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
-            wav.writeframes(pcm)
+            wav.writeframes(boosted.tobytes())
         joke_audio[joke] = buffer.getvalue()
     return joke_audio[joke]
 

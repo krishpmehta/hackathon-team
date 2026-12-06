@@ -47,7 +47,7 @@ The voice-only command preserves the existing API key, pairing code, and other s
 
 The phone page streams Lucy’s reply into one bubble as the words arrive. Eye mood tags are private. The timing line shows when the first words appeared, when audio was scheduled for playback, and when the complete server reply arrived. Bluetooth and speaker latency can delay what the listener hears. Speech starts at an opening clause or after six complete words in a longer opening. Later sentences are queued in order while the model continues writing. The phone schedules incoming audio immediately and keeps the full reply for replay. Set `VOICE_EARLY_CLAUSE=0` to restore sentence-based opening phrases.
 
-When Lucy spots a phone, she can play a short joke through an open, paired conversation page. Tap **Tap to talk** or **Send** once so the browser grants playback permission. A joke plays once per sighting with a 12-second cooldown. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
+When Lucy spots a phone, she can call out one of ten randomly selected lines through an open, paired conversation page. Tap **Tap to talk** or **Send** once so the browser grants playback permission. The reaction is louder than ordinary speech where the audio has room for a boost. It plays once per sighting with a 12-second cooldown and avoids repeating the previous line. The page waits for a pause in conversation and uses the tracker's reactions service on Pi port 8091.
 
 ## Install on the Pi
 

@@ -1,6 +1,7 @@
 # Tasks
 
-Format: `- [x] Give Lucy an open-ended voice personality and preserve streamed replies · voice · main
+Format: `- [x] Play ten randomized, louder phone callouts through paired browsers · voice · main
+- [x] Give Lucy an open-ended voice personality and preserve streamed replies · voice · main
 - [ ] task · owner · branch`. Claim before you start; tick when merged. Chunks of 1–2 hours.
 
 - [x] Use the calibrated lower endpoint for Watching wing flaps · servos · main
