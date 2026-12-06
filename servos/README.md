@@ -37,7 +37,7 @@ There are four states:
 | `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
 | `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
 | `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from 10° to 26° and back | The neck follows outside the central 12% of the image, with a ±45° target range and a speed cap that rises from 10°/s to 32°/s with the visitor’s estimated angular speed. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `idle` | Watching | One full-speed flap from 5° to 26° and back to the calibrated lower endpoint | The neck follows outside the central 12% of the image, with a ±45° target range and a speed cap that rises from 10°/s to 32°/s with the visitor’s estimated angular speed. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 

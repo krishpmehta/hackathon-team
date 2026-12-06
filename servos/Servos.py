@@ -60,8 +60,7 @@ CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 # Motion: every gesture is streamed as setpoints along a polynomial curve
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
-WATCH_WING_MIN = 10         # degrees at the bottom of the Watching flap
-WATCH_WING_STROKE_S = 0.40  # full-speed travel and settle time measured on Lucy
+WATCH_WING_STROKE_S = 0.65  # allow the full 5–26° stroke to settle before reversing
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
 WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
@@ -416,7 +415,7 @@ class MoodPlayer(threading.Thread):
 
     def idle(self, v):
         # Send one endpoint at full servo speed per wing stroke while streaming the neck separately.
-        flap = (WING_MAX, WATCH_WING_MIN)
+        flap = (WING_MAX, WING_MIN)
         pending = list(flap)
         stroke_end = -math.inf
         wing_start = wing_target = self.wing_deg

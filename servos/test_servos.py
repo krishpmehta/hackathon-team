@@ -186,7 +186,7 @@ class Motion(unittest.TestCase):
         packets = [(p, speed, acc) for p, speed, acc in bus.packets
                    if set(p) == {Servos.LEFT_WING, Servos.RIGHT_WING}]
         self.assertEqual(packets[:2], [(Servos.wing_pos(angle), Servos.STREAM_SPEED, 0)
-                                      for angle in (Servos.WING_MAX, 10)])
+                                      for angle in (Servos.WING_MAX, Servos.WING_MIN)])
 
     def test_idle_follows(self):
         log = self.play("idle", 2.0, target=0.5)
