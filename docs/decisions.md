@@ -2,6 +2,7 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Sync the live eye and servo controllers to main. Wings use −10° to 24° for shell clearance. The neck compensates for camera delay and sends its remaining planned turn to the eyes so pupils can lead it.
 - [2026-12-06] · Use Lucy’s character guide as the local model prompt. Stream original answers on everyday topics while grounding claims about the robot and booth.
 - [2026-12-06] · While tracking, the pupils point toward the visitor. Side glances resume when idle. The neck corrects outside the central 12% of the camera image, with a ±45° target range and a 10–32°/s adaptive cap based on the change in visitor bearing, including head rotation. Close-up sparkles and phone glare use the same neck controller so neither interrupts following.
 

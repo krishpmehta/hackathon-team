@@ -8,11 +8,11 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 | ID | Joint | Range | Notes |
 |---|---|---|---|
-| 2 | Left wing | 5° (rest) to 26° | |
-| 4 | Right wing | 5° to 26°, mirrored | `RIGHT_WING_DIR = -1` |
+| 2 | Left wing | −10° (rest) to 24° | |
+| 4 | Right wing | −10° to 24°, mirrored | `RIGHT_WING_DIR = -1` |
 | 3 | Neck turn | ±45° | C044 (1:191, fast). Flip `NECK_DIR` if following goes the wrong way |
 
-0° is servo position 2048. 1° is about 11.4 steps.
+Without saved calibration, 0° is servo position 2048. The 24° upper endpoint leaves clearance below the shell. 1° is about 11.4 steps.
 
 ## Moods and motion
 
@@ -28,20 +28,20 @@ Every move is streamed to the servos at 100 Hz along a curve, so speed and accel
 | Spring | Critically damped spring (ω 7 rad/s) | Neck in `idle`: following a person and easing back to centre |
 | Shudder | Decaying sine | Trembling wings at the top of the angry flap |
 
-`TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. `WING_SPEED` (1.5) makes every wing move another 50 % faster; `sad` keeps 1.0. A move that would exceed `WING_VMAX` (450°/s) or `NECK_VMAX` (300°/s) is stretched in time. 450°/s is 1.5 × the ~300°/s the servos manage at 7.4 V, so full-range flaps ask for more than the servos may deliver: if a flap falls short of the top, lower `WING_VMAX` again. Wing gestures use the full range, 5° to 26°.
+`TEMPO` (0.5) halves every duration and pause: the owl moves twice as fast as the base timings in the code. `sad` keeps `SAD_TEMPO` (1.0), because slowness is what reads as sad. `WING_SPEED` (1.5) makes every wing move another 50 % faster; `sad` keeps 1.0. A move that would exceed `WING_VMAX` (450°/s) or `NECK_VMAX` (300°/s) is stretched in time. 450°/s is 1.5 × the ~300°/s the servos manage at 7.4 V, so full-range flaps ask for more than the servos may deliver: if a flap falls short of the top, lower `WING_VMAX` again. Wing gestures use the full range, −10° to 24°.
 
 There are four states:
 
 | State | When | Entry gesture | While it lasts |
 |---|---|---|---|
-| `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
-| `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
-| `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from 5° to 26° and back to the calibrated lower endpoint | The neck follows outside the central 12% of the image, with a ±45° target range and a speed cap that rises from 10°/s to 32°/s with the visitor’s estimated angular speed. It eases to centre after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `happy` | Happy or excited | Four quickening flaps with a gentle head sway and a bouncy landing | Occasional head sways and double flaps |
+| `angry` | Angry | Two twitches, a large flap, a shudder, and a downstroke | Occasional huffs or another flap |
+| `sad` | Nobody there | A slow sigh through the full wing range | Slow head turns and occasional sighs |
+| `idle` | Watching | A full-range wingbeat with a quicker downstroke | The neck follows through ±45°. It compensates for camera delay, lets small errors settle inside the central 4%, and eases to centre after two seconds without a target. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
-A new mood interrupts the current gesture at once, from wherever the wings and neck are. On exit the wings go to 5°, the neck to centre, and torque turns off.
+A new mood interrupts the current gesture at once, from wherever the wings and neck are. On exit the wings go to −10°, the neck to centre, and torque turns off.
 
 ## Reactions
 
@@ -108,8 +108,8 @@ Test over MQTT: `mosquitto_pub -t robot/mood -m angry -r` and `mosquitto_pub -t 
 Set by hand before every test session. Every angle in the code counts from this pose.
 
 1. `systemctl --user stop owl-servos` (servos rest, then go limp)
-2. Put the owl in its zero pose by hand: wings at 0° (5° below their rest), head straight ahead.
+2. Put the owl in its zero pose by hand: wings at the calibrated 0° reference, head straight ahead.
 3. `cd ~/owl-servos && venv/bin/python Servos.py --set-zero --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94081845-if00`
 4. `systemctl --user start owl-servos`
 
-The zero is saved to `~/.config/owl-servos/zero.json` and stays until the next `--set-zero`. With no file, the servo midpoint (2048) is zero. `--set-zero` refuses a pose that leaves a servo no room for its range (wings 5–26°, neck ±45°) and saves nothing if a servo does not answer.
+The zero is saved to `~/.config/owl-servos/zero.json` and stays until the next `--set-zero`. With no file, the servo midpoint (2048) is zero. `--set-zero` refuses a pose that leaves a servo no room for its range (wings −10° to 24°, neck ±45°) and saves nothing if a servo does not answer.

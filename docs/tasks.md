@@ -1,8 +1,10 @@
 # Tasks
 
-Format: `- [x] Play ten randomized, louder phone callouts through paired browsers · voice · main
+Format: `- [ ] task · owner · branch`. Claim before you start; tick when merged.
+
+- [x] Reconcile the deployed eye and servo controllers with main · eyes and servos · main
+- [x] Play ten randomized, louder phone callouts through paired browsers · voice · main
 - [x] Give Lucy an open-ended voice personality and preserve streamed replies · voice · main
-- [ ] task · owner · branch`. Claim before you start; tick when merged. Chunks of 1–2 hours.
 
 - [x] Use the calibrated lower endpoint for Watching wing flaps · servos · main
 - [x] Follow visitors through ±45° at an adaptive pace during watching, sparkles and phone glare · servos · main

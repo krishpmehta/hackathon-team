@@ -1,5 +1,5 @@
 {
-  "simple": true,
+  "simple": false,
   "fps": 20,
   "supersample": 2,
   "eyes": {
