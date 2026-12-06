@@ -1,0 +1,11 @@
+[Unit]
+Description=Lucy Canary 180M Flash speech recognition
+
+[Service]
+ExecStart=/usr/bin/docker run --rm --name lucy-canary --platform linux/arm64 --security-opt seccomp=unconfined --network host -v %h/.local/share/pi-voice/canary:/canary:ro -e PYTHONPATH=/canary/lib oak python3 -u /canary/canary_server.py
+ExecStop=-/usr/bin/docker stop -t 3 lucy-canary
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

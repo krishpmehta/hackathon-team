@@ -51,6 +51,24 @@ class ConversationTests(unittest.TestCase):
         self.assertTrue(body["stream"])
         self.assertNotIn("grammar", body)
 
+    def test_canary_transcribes_and_falls_back_to_whisper(self):
+        import subprocess
+        import urllib.error
+
+        data = clip(400)
+        with patch.dict(robot.os.environ, VOICE_ASR="canary"), patch.object(
+            robot.urllib.request, "urlopen", side_effect=[
+                io.BytesIO(b'{"text":"Hello from Canary."}'), urllib.error.URLError("offline")
+            ],
+        ) as request, patch.object(robot.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=b'{"text":"Hello from Whisper."}'
+        )) as whisper:
+            self.assertEqual(robot.transcribe(data), "Hello from Canary.")
+            self.assertEqual(request.call_args.args[0].data, data)
+            whisper.assert_not_called()
+            self.assertEqual(robot.transcribe(data), "Hello from Whisper.")
+            whisper.assert_called_once()
+
     def test_silence(self):
         self.assertFalse(robot.has_audio(clip(0)))
         self.assertTrue(robot.has_audio(clip(400)))

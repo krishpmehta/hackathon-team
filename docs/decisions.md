@@ -2,6 +2,7 @@
 
 Newest first. One line each: time · decision · why.
 
+- [2026-12-06] · Use Canary 180M Flash INT8 on Lucy for faster transcription. Nine warm measurements across three synthetic clips gave medians of 1.86 s for Canary and 6.40 s for Whisper. Canary misheard the name Maya on the long clip. Keep Whisper as the fallback for failed Canary requests.
 - [2026-12-06] · A deliberate hand wave replaces proximity as the excitement trigger. A confirmed phone takes priority.
 - [2026-12-06] · Sync the live eye and servo controllers to main. Wings use −10° to 24° for shell clearance. The neck compensates for camera delay and sends its remaining planned turn to the eyes so pupils can lead it.
 - [2026-12-06] · Use Lucy’s character guide as the local model prompt. Stream original answers on everyday topics while grounding claims about the robot and booth.

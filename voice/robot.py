@@ -63,6 +63,14 @@ def has_audio(data):
 def transcribe(data):
     if not has_audio(data):
         return ""
+    if os.getenv("VOICE_ASR") == "canary":
+        req = urllib.request.Request("http://127.0.0.1:8082/inference", data=data,
+                                     headers={"Content-Type": "audio/wav"})
+        try:
+            with urllib.request.urlopen(req, timeout=6) as response:
+                return json.load(response)["text"].strip()
+        except (OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+            print(f"Canary unavailable, trying Whisper: {exc}", file=sys.stderr)
     result = subprocess.run(
         ["curl", "--silent", "--show-error", "--fail", "--max-time", "90",
          "-F", "file=@-;filename=turn.wav;type=audio/wav",

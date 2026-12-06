@@ -8,7 +8,7 @@ Open the full demo invite on your phone. Type a question and tap **Send**, or ta
 |---|---|---|
 | Phone browser | Your phone | Shows the conversation, records microphone audio as WAV, sends typed or spoken questions, and plays the reply. A Bluetooth speaker paired with the phone can play the reply. The phone chooses the active microphone. |
 | Voice app | Raspberry Pi 5 | Serves the page and API, checks pairing, and keeps recent conversation turns in memory for each browser session. Refreshing starts a new conversation. |
-| Speech recognition | Raspberry Pi 5 | Whisper tiny.en, through `whisper.cpp`, transcribes English audio locally. Typed questions skip transcription. |
+| Speech recognition | Raspberry Pi 5 | Canary 180M Flash INT8 can transcribe English locally. Whisper tiny.en is the default on fresh installs and the fallback if Canary is unavailable. Typed questions skip transcription. |
 | Reply generation | Raspberry Pi 5 | Qwen2.5 1.5B or Llama 3.2 3B Instruct (both Q4_K_M), through `llama.cpp`, generates replies locally using recent conversation turns. |
 | Voice synthesis | Raspberry Pi 5 or ElevenLabs | Local mode speaks each generated phrase with Piper Lessac. The optional ElevenLabs provider uses the configured cloud voice. |
 | Public HTTPS link | Cloudflare and the Mac | Cloudflare provides the HTTPS address. The temporary connector runs on the Mac and sends requests through its SSH tunnel to the Pi. |
@@ -30,6 +30,27 @@ systemctl --user restart pi-voice.service
 For the 3B comparison, run `bash setup-local.sh llama3b` and `python3 compare-local.py qwen llama3b`. This starts a temporary llama-server on a separate port for each model and sends five identical typed questions, including two follow-ups. It reports the answers and time until the first synthesized audio bytes. Camera and eyes can stay active. Listen on a paired phone to check microphone, playback and answer quality. To select the larger model for the demo, run `python3 configure.py --tts piper --llm llama3b` and restart the service. Switch back with `--llm qwen`.
 
 The installer selects a Piper binary matching the Pi's userspace and downloads its English Lessac medium voice and model card. It uses ffmpeg to convert Piper output to the phone's 24 kHz mono format. The 3B model requires about 2 GB of extra disk space. Existing ElevenLabs configurations keep their provider until you select Piper. Fresh installations default to Piper.
+
+## Use Canary on the Pi
+
+Canary runs in the Pi's existing ARM64 `oak` Docker image. Set up that image first using the [camera setup](../vision/README.md). Copy `canary_server.py` and `pi-canary.service` to the Pi, then run these commands from the directory containing those files:
+
+```sh
+canary_dir="$HOME/.local/share/pi-voice/canary"
+mkdir -p "$canary_dir/model" "$canary_dir/lib" "$HOME/.config/systemd/user"
+install -m 644 canary_server.py "$canary_dir/"
+install -m 644 pi-canary.service "$HOME/.config/systemd/user/"
+model_repo=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/9077164e0d3dd1d5353743e89ceaa1d3a770838c
+for file in encoder.int8.onnx decoder.int8.onnx tokens.txt; do
+    curl -fL "$model_repo/$file" -o "$canary_dir/model/$file" || exit
+done
+docker run --rm --platform linux/arm64 --security-opt seccomp=unconfined \
+  -v "$canary_dir":/canary oak python3 -m pip install --target /canary/lib sherpa-onnx==1.13.8
+systemctl --user daemon-reload
+systemctl --user enable --now pi-canary.service
+```
+
+Set `VOICE_ASR=canary` in `~/.config/pi-voice/env` and restart `pi-voice.service` after deploying the updated `robot.py`. Canary listens on loopback port 8082. Whisper remains available on port 8081 and handles a turn if the Canary request fails.
 
 ## Give Lucy your own voice and personality
 
