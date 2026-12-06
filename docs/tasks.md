@@ -54,3 +54,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Smooth quintic neck paths and live camera-delay measurement · servos · feat/responsive-follow
 - [x] Bird-like quintic wing strokes, −10° wing floor, refined angry, softer tracking · servos · feat/responsive-follow
 - [x] Calm, jitter-free head and gaze; eyes lead the head's turns · servos and eyes · feat/responsive-follow
+- [x] More expressive happy and angry gestures · servos · main
