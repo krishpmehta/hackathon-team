@@ -48,8 +48,8 @@ LEFT_WING, NECK, RIGHT_WING = 2, 3, 4
 RIGHT_WING_DIR = -1       # right wing is mirrored
 NECK_DIR = +1             # flip to -1 if the head turns the wrong way when following
 
-WING_MIN = 5              # deg, rest
-WING_MAX = 26             # deg, full flap
+WING_MIN = -5             # deg, rest: the bottom of the wing's travel (10 deg below the old 5, measured 2026-12-06)
+WING_MAX = 24             # deg, full flap: 26 hit the shell, so 2 deg below it (Krish, 2026-12-06)
 NECK_LIMIT = 45           # deg each side of centre
 FOLLOW_NECK_LIMIT = NECK_LIMIT
 FOLLOW_MAX_SPEED = 120    # deg/s while someone is tracked: snaps onto a visitor and keeps up with a brisk walk
@@ -60,12 +60,18 @@ FOLLOW_LATENCY = 0.18     # s from camera frame to servo (detection, eyes relay)
 FOLLOW_LEAD = 0.15        # s the neck aims ahead along a moving person's path, to make up for that latency
 FOLLOW_HOLD_S = 0.4       # no new reading this long: stop leading and hold where they were last seen
 FOLLOW_LOST_S = 2.0       # nobody this long: back to centre
+SACCADE_DEG = 6.0         # further off than this, the head snaps onto the person like an owl instead of gliding
+SACCADE_MIN_S = 0.08      # shortest snap; longer ones run at the neck's top speed (NECK_VMAX)
+SACCADE_SETTLE_S = 0.1    # after a snap the head holds still until frames shot after it stopped (FOLLOW_LATENCY + this) arrive
+GESTURE_NECK_TRACKING = 16  # deg: while someone is followed, a mood's head moves stay this close to them
+GESTURE_REPEAT_S = (3.0, 6.0)  # s of calm before a lasting happy or angry mood plays its full gesture again
+GESTURE_RECENTRE = 90     # deg/s: a gesture cut short by a mood change glides back onto the person
 CAMERA_HALF_FOV = 34.5    # deg, OAK-D Lite colour camera (69 deg wide)
 
 # Motion: every gesture is streamed as setpoints along a polynomial curve
 # (quintic, quartic, cubic with overshoot) or a damped spring, so speed and
 # acceleration change smoothly instead of the servo's own constant-acceleration ramp.
-WATCH_WING_STROKE_S = 0.65  # allow the full 5–26° stroke to settle before reversing
+WATCH_WING_STROKE_S = 0.65  # allow the full WING_MIN–WING_MAX stroke to settle before reversing
 TICK = 0.01               # s between setpoints (100 Hz)
 WING_SPEED = 1.5          # wings 50 % faster than the base timings (on top of TEMPO); sad keeps 1.0
 WING_VMAX = 450           # deg/s, 1.5 x the 300 deg/s the servos manage at 7.4 V; a faster curve is stretched in time
@@ -146,6 +152,11 @@ def neck_pos(deg):
 
 
 # ----------------------------------------------------------- zero position --
+def wing_at(fraction):
+    """A wing angle as a fraction of the full travel, so gestures scale with the limits."""
+    return WING_MIN + fraction * (WING_MAX - WING_MIN)
+
+
 def zero_problems(zero):
     """Why this zero would not work: a servo would have to go past 0..4095 for its range."""
     problems = []
@@ -252,8 +263,22 @@ class MoodPlayer(threading.Thread):
         self.target_x = None       # -1..1 or None
         self.target_seq = 0        # bumps on every new target reading
         self.camera_seq = None     # the eyes' number for the last camera reading, if they send one
-        self.neck_deg = 0.0
+        self.neck_deg = 0.0        # where the neck is: follow angle + gesture angle
+        self.follow_deg = 0.0      # where following the person puts the head
+        self.gesture_deg = 0.0     # the current mood gesture's head turn, on top of that
+        self.gesture_cap = NECK_LIMIT
         self.neck_vel = 0.0        # deg/s, for the following spring
+        self.wings_due = False
+        self.last_step = time.monotonic()
+        self.reappeared = False    # someone came into view after a gap (idle greets them with a flap)
+        # follow state, kept across moods so the head never loses the person
+        self.history = collections.deque()   # (time, neck angle) over the last half second
+        self.aim = 0.0
+        self.last_bearing = None
+        self.angular_rate = 0.0
+        self.seen_seq, self.last_seen, self.last_present = -1, -math.inf, -math.inf
+        self.snap = None           # (start, duration, from, to) while a snap runs
+        self.hold_until = -math.inf
         self.wing_deg = WING_MIN
         self.tempo = TEMPO
         self.wing_speed = WING_SPEED
@@ -289,21 +314,39 @@ class MoodPlayer(threading.Thread):
 
     # -- motion --
     def wait(self, seconds, version):
-        """Sleep, but stop at once if the mood changes."""
+        """Hold the pose (still following the person), but stop at once if the mood changes."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            if version != self.version:
-                raise Interrupted
-            time.sleep(0.01)
+            self.step()
+            self.tick(version)
 
     def pause(self, seconds, version):
         self.wait(seconds * self.tempo, version)
 
     def pose(self, wing, neck):
-        """Send one setpoint for wings and neck. Ishan's limits always apply."""
+        """Wings, and the gesture's head turn, which rides on top of following the person.
+        Ishan's limits always apply."""
         self.wing_deg = clamp(wing, WING_MIN, WING_MAX)
-        self.neck_deg = clamp(neck, -NECK_LIMIT, NECK_LIMIT)
-        self.bus.write({**wing_pos(self.wing_deg), **neck_pos(self.neck_deg)}, STREAM_SPEED, STREAM_ACC)
+        self.gesture_deg = clamp(neck, -NECK_LIMIT, NECK_LIMIT)
+        self.wings_due = True
+        self.step()
+
+    def step(self):
+        """Advance following and send the neck, plus the wings if a gesture moved them."""
+        now = time.monotonic()
+        dt, self.last_step = clamp(now - self.last_step, 0.0, 0.05), now
+        self.track(now, dt)
+        cap = GESTURE_NECK_TRACKING if now - self.last_present < FOLLOW_LOST_S else NECK_LIMIT
+        self.gesture_cap += clamp(cap - self.gesture_cap, -GESTURE_RECENTRE * dt, GESTURE_RECENTRE * dt)
+        want = clamp(self.follow_deg + clamp(self.gesture_deg, -self.gesture_cap, self.gesture_cap),
+                     -NECK_LIMIT, NECK_LIMIT)
+        most = NECK_VMAX * max(dt, TICK)                      # never ask more than the servo gives
+        self.neck_deg += clamp(want - self.neck_deg, -most, most)
+        positions = neck_pos(self.neck_deg)
+        if self.wings_due:
+            positions.update(wing_pos(self.wing_deg))
+            self.wings_due = False
+        self.bus.write(positions, STREAM_SPEED, STREAM_ACC)
 
     def tick(self, version):
         if version != self.version:
@@ -323,8 +366,8 @@ class MoodPlayer(threading.Thread):
         return max(seconds * self.tempo, rate * abs(d_wing) / WING_VMAX, rate * abs(d_neck) / NECK_VMAX, TICK)
 
     def move(self, v, seconds, curve=smooth, wing=None, neck=None):
-        """Wings and/or neck from where they are to a target along one curve."""
-        w0, n0 = self.wing_deg, self.neck_deg
+        """Wings and/or the gesture's head turn from where they are to a target along one curve."""
+        w0, n0 = self.wing_deg, self.gesture_deg
         w1 = w0 if wing is None else wing
         n1 = n0 if neck is None else neck
         curve = self.wing_curve(curve, w1 - w0, n1 - n0)
@@ -335,7 +378,6 @@ class MoodPlayer(threading.Thread):
             s = curve(t)
             self.pose(w0 + (w1 - w0) * s, n0 + (n1 - n0) * s)
             if t >= 1.0:
-                self.neck_vel = 0.0
                 return
             self.tick(v)
 
@@ -345,13 +387,13 @@ class MoodPlayer(threading.Thread):
         dur = seconds * self.tempo
         start = time.monotonic()
         while (t := time.monotonic() - start) < dur:
-            self.pose(centre + amp * math.exp(-3 * t / dur) * math.sin(2 * math.pi * hz * t), self.neck_deg)
+            self.pose(centre + amp * math.exp(-3 * t / dur) * math.sin(2 * math.pi * hz * t), self.gesture_deg)
             self.tick(v)
-        self.pose(centre, self.neck_deg)
+        self.pose(centre, self.gesture_deg)
 
     def follow(self, goal, dt, speed_limit):
-        """Move toward the tracking goal without crossing it."""
-        error = goal - self.neck_deg
+        """Move the follow angle toward the tracking goal without crossing it."""
+        error = goal - self.follow_deg
         if self.neck_vel * error < 0:
             self.neck_vel = 0.0
         acceleration = FOLLOW_W ** 2 * error - 2 * FOLLOW_W * self.neck_vel
@@ -360,19 +402,98 @@ class MoodPlayer(threading.Thread):
         if error == 0 or (step * error > 0 and abs(step) >= abs(error)):
             self.neck_vel = 0.0
             return goal
-        return self.neck_deg + step
+        return self.follow_deg + step
+
+    def track(self, now, dt):
+        """Follow whoever the camera has in focus, in every mood.
+
+        Aim at the person's bearing in the room. The camera turns with the head, so a reading x
+        is taken against the neck angle when the frame was shot (FOLLOW_LATENCY ago), not the
+        angle now; the head leads a moving person by FOLLOW_LEAD. Like an owl, a far-off person
+        gets a fast minimum-jerk snap of the head, then the head freezes until the camera has
+        seen the result, and only small offsets are glided out."""
+        history = self.history
+        history.append((now, self.neck_deg))
+        while len(history) > 2 and history[1][0] <= now - 0.5:
+            history.popleft()
+        x = self.target_x
+        fresh = False
+        if x is not None:
+            self.last_present = now
+        if self.target_seq != self.seen_seq:
+            self.seen_seq = self.target_seq
+            if x is not None:
+                if now - self.last_seen > 1.5:
+                    self.reappeared = True
+                shot = now - FOLLOW_LATENCY
+                neck_then = next((n for t, n in reversed(history) if t <= shot), history[0][1])
+                bearing = neck_then + x * CAMERA_HALF_FOV
+                elapsed = now - self.last_seen
+                if self.last_bearing is None or elapsed > FOLLOW_HOLD_S:
+                    self.angular_rate = 0.0
+                elif abs(bearing - (self.last_bearing + self.angular_rate * elapsed)) > SACCADE_DEG:
+                    self.angular_rate = 0.0                           # a jump to a new place, not speed
+                elif elapsed > 0:
+                    rate = clamp((bearing - self.last_bearing) / elapsed, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
+                    self.angular_rate += (1 - math.exp(-elapsed / FOLLOW_RATE_TAU)) * (rate - self.angular_rate)
+                self.last_bearing = bearing
+                self.last_seen = now
+                offset = math.copysign(max(0.0, abs(x) - FOLLOW_DEADBAND), x)
+                # the head's own share of the bearing: a gesture's turn is not part of the aim
+                self.aim = neck_then - (self.neck_deg - self.follow_deg) + offset * CAMERA_HALF_FOV
+                fresh = True
+        tracking = now - self.last_seen <= FOLLOW_HOLD_S
+        if now - self.last_present >= FOLLOW_LOST_S:
+            goal, speed_limit = 0.0, FOLLOW_RETURN_SPEED              # gone: settle back to centre
+            self.last_bearing, self.angular_rate = None, 0.0
+        elif not tracking:
+            goal, speed_limit = self.aim, FOLLOW_MAX_SPEED            # brief dropout: hold where they were
+            self.last_bearing, self.angular_rate = None, 0.0
+        else:
+            goal, speed_limit = self.aim + self.angular_rate * FOLLOW_LEAD, FOLLOW_MAX_SPEED
+        goal = clamp(goal, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        if self.snap is None and tracking and fresh and now >= self.hold_until:
+            ahead = clamp(goal + self.angular_rate * SACCADE_MIN_S, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+            if abs(ahead - self.follow_deg) > SACCADE_DEG:
+                jump = ahead - self.follow_deg
+                self.snap = (now, max(SACCADE_MIN_S, PEAK[smooth] * abs(jump) / NECK_VMAX), self.follow_deg, ahead)
+        if self.snap is not None:
+            start, length, n0, n1 = self.snap
+            t = min(1.0, (now - start) / length)
+            self.follow_deg = n0 + (n1 - n0) * smooth(t)
+            self.neck_vel = 0.0
+            if t >= 1.0:
+                self.snap, self.hold_until = None, now + FOLLOW_LATENCY + SACCADE_SETTLE_S
+        elif tracking and now < self.hold_until:
+            # Wait to see where the snap landed, only drifting along with a walking person.
+            self.follow_deg = clamp(self.follow_deg + self.angular_rate * dt, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+        else:
+            self.follow_deg = clamp(self.follow(goal, dt, speed_limit), -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
 
     def rest(self):
         self.bus.write({**wing_pos(WING_MIN), **neck_pos(0)}, SPEED_SLOW * 2, ACC_NORMAL)
         self.wing_deg, self.neck_deg, self.neck_vel = WING_MIN, 0.0, 0.0
+        self.follow_deg = self.gesture_deg = 0.0
+        self.last_step = time.monotonic()
+
+    def calm(self, seconds):
+        """When a lasting mood should play its full gesture again."""
+        return time.monotonic() + random.uniform(*seconds)
 
     # -- moods --
     # Durations below are at TEMPO 1; TEMPO (0.5) halves them. Wing gestures sweep the
-    # full range, WING_MIN (5 deg) to WING_MAX (26 deg).
+    # full range, WING_MIN (-5 deg) to WING_MAX (24 deg).
     def angry(self, v):
+        while True:                      # a lasting anger plays its whole outburst again
+            self.angry_outburst(v)
+            again = self.calm(GESTURE_REPEAT_S)
+            while time.monotonic() < again:
+                self.seethe(v)
+
+    def angry_outburst(self, v):
         # 1. bristle: two sharp twitches, the head jerking hard left and right with them
         for side in (-12, 12):
-            self.move(v, 0.08, snap_out, wing=16, neck=side)
+            self.move(v, 0.08, snap_out, wing=wing_at(0.52), neck=side)
             self.move(v, 0.10, smooth, wing=WING_MIN)
         self.move(v, 0.08, smooth, neck=0)
         self.pause(0.12, v)
@@ -383,19 +504,27 @@ class MoodPlayer(threading.Thread):
         self.shudder(v, 0.45, amp=3, hz=7)
         # 4. slam down, again speeding up all the way, and bounce off the rest stop
         self.move(v, 0.26, snap_in, wing=WING_MIN)
-        self.move(v, 0.08, snap_out, wing=13)
+        self.move(v, 0.08, snap_out, wing=wing_at(0.38))
         self.move(v, 0.12, smooth, wing=WING_MIN)
+
+    def seethe(self, v):
         # 5. seething: a hard huff every few seconds, sometimes a full angry flap
-        while True:
-            self.pause(random.uniform(1.2, 2.5), v)
-            if random.random() < 0.3:
-                self.move(v, 0.25, snap_in, wing=WING_MAX, neck=random.choice((-10, 10)))
-                self.move(v, 0.22, snap_in, wing=WING_MIN, neck=0)
-            else:
-                self.move(v, 0.07, snap_out, wing=15, neck=random.choice((-9, 9)))
-                self.move(v, 0.14, smooth, wing=WING_MIN, neck=0)
+        self.pause(random.uniform(1.2, 2.5), v)
+        if random.random() < 0.3:
+            self.move(v, 0.25, snap_in, wing=WING_MAX, neck=random.choice((-10, 10)))
+            self.move(v, 0.22, snap_in, wing=WING_MIN, neck=0)
+        else:
+            self.move(v, 0.07, snap_out, wing=wing_at(0.48), neck=random.choice((-9, 9)))
+            self.move(v, 0.14, smooth, wing=WING_MIN, neck=0)
 
     def happy(self, v):
+        while True:                      # a lasting happiness plays its whole display again
+            self.happy_display(v)
+            again = self.calm(GESTURE_REPEAT_S)
+            while time.monotonic() < again:
+                self.content(v)
+
+    def happy_display(self, v):
         # four full flaps that get quicker, each with a little pop back from the top;
         # the head wiggles widely from side to side along with them
         side = random.choice((-1, 1))
@@ -406,76 +535,41 @@ class MoodPlayer(threading.Thread):
             side = -side
         # bouncy landing, head back to centre with an overshoot
         self.move(v, 0.12, overshoot, neck=0)
-        self.move(v, 0.10, snap_out, wing=17)
+        self.move(v, 0.10, snap_out, wing=wing_at(0.57))
         self.move(v, 0.12, smooth, wing=WING_MIN)
-        self.move(v, 0.08, snap_out, wing=11)
+        self.move(v, 0.08, snap_out, wing=wing_at(0.29))
         self.move(v, 0.10, smooth, wing=WING_MIN)
+
+    def content(self, v):
         # content: a sway now and then, sometimes with a happy double flap
-        while True:
-            self.pause(random.uniform(1.2, 2.2), v)
-            side = random.choice((-1, 1))
-            if random.random() < 0.4:
-                for _ in range(2):
-                    self.move(v, 0.13, smooth, wing=WING_MAX, neck=10 * side)
-                    self.move(v, 0.13, smooth, wing=WING_MIN, neck=-10 * side)
-                self.move(v, 0.2, overshoot, neck=0)
-            else:
-                self.move(v, 0.5, smooth, neck=12 * side)
-                self.move(v, 0.5, smooth, neck=0)
+        self.pause(random.uniform(1.2, 2.2), v)
+        side = random.choice((-1, 1))
+        if random.random() < 0.4:
+            for _ in range(2):
+                self.move(v, 0.13, smooth, wing=WING_MAX, neck=10 * side)
+                self.move(v, 0.13, smooth, wing=WING_MIN, neck=-10 * side)
+            self.move(v, 0.2, overshoot, neck=0)
+        else:
+            self.move(v, 0.5, smooth, neck=12 * side)
+            self.move(v, 0.5, smooth, neck=0)
 
     def idle(self, v):
-        # Send one endpoint at full servo speed per wing stroke while streaming the neck separately.
+        # Send one endpoint at full servo speed per wing stroke; the neck follows the person
+        # (step), with any gesture turn left over from the last mood gliding back to nothing.
         flap = (WING_MAX, WING_MIN)
         pending = list(flap)
         stroke_end = -math.inf
         wing_start = wing_target = self.wing_deg
-        # Neck: aim at the person's bearing in the room. The camera turns with the head, so a
-        # reading x is taken against the neck angle when the frame was shot (FOLLOW_LATENCY ago),
-        # not the angle now; then the neck leads a moving person by FOLLOW_LEAD.
-        aim = clamp(self.neck_deg, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
-        history = collections.deque()    # (time, neck angle) over the last half second
-        last_bearing = None
-        angular_rate = 0.0
-        seen_seq, last_seen, last_present = -1, -math.inf, -math.inf
         next_flap = time.monotonic() + random.uniform(1.0, 2.5) * self.tempo
-        self.neck_vel = 0.0
+        self.reappeared = False
         last = time.monotonic()
         while True:
             now = time.monotonic()
             dt, last = min(0.05, now - last), now
-            history.append((now, self.neck_deg))
-            while len(history) > 2 and history[1][0] <= now - 0.5:
-                history.popleft()
-            x = self.target_x
-            if x is not None:
-                last_present = now
-            if self.target_seq != seen_seq:
-                seen_seq = self.target_seq
-                if x is not None:
-                    if now - last_seen > 1.5 and not pending and now >= stroke_end:
-                        pending.extend(flap)
-                    shot = now - FOLLOW_LATENCY
-                    neck_then = next((n for t, n in reversed(history) if t <= shot), history[0][1])
-                    bearing = neck_then + x * CAMERA_HALF_FOV
-                    elapsed = now - last_seen
-                    if last_bearing is None or elapsed > FOLLOW_HOLD_S:
-                        angular_rate = 0.0
-                    elif elapsed > 0:
-                        rate = clamp((bearing - last_bearing) / elapsed, -FOLLOW_MAX_SPEED, FOLLOW_MAX_SPEED)
-                        angular_rate += (1 - math.exp(-elapsed / FOLLOW_RATE_TAU)) * (rate - angular_rate)
-                    last_bearing = bearing
-                    last_seen = now
-                    offset = math.copysign(max(0.0, abs(x) - FOLLOW_DEADBAND), x)
-                    aim = neck_then + offset * CAMERA_HALF_FOV
-            if now - last_present >= FOLLOW_LOST_S:
-                goal, speed_limit = 0.0, FOLLOW_RETURN_SPEED          # gone: settle back to centre
-                last_bearing, angular_rate = None, 0.0
-            elif now - last_seen > FOLLOW_HOLD_S:
-                goal, speed_limit = aim, FOLLOW_MAX_SPEED             # brief dropout: hold where they were
-                last_bearing, angular_rate = None, 0.0
-            else:
-                goal, speed_limit = aim + angular_rate * FOLLOW_LEAD, FOLLOW_MAX_SPEED
-            goal = clamp(goal, -FOLLOW_NECK_LIMIT, FOLLOW_NECK_LIMIT)
+            if self.reappeared:
+                self.reappeared = False
+                if not pending and now >= stroke_end:
+                    pending.extend(flap)                              # greet someone new with a flap
             if now >= next_flap:
                 if not pending and now >= stroke_end:
                     pending.extend(flap)
@@ -488,8 +582,8 @@ class MoodPlayer(threading.Thread):
                 self.bus.write(wing_pos(wing_target), STREAM_SPEED, STREAM_ACC)
                 stroke_end = now + WATCH_WING_STROKE_S
 
-            self.neck_deg = clamp(self.follow(goal, dt, speed_limit), -NECK_LIMIT, NECK_LIMIT)
-            self.bus.write(neck_pos(self.neck_deg), STREAM_SPEED, STREAM_ACC)
+            self.gesture_deg -= clamp(self.gesture_deg, -GESTURE_RECENTRE * dt, GESTURE_RECENTRE * dt)
+            self.step()
             self.tick(v)
 
     def sad(self, v):
@@ -501,7 +595,7 @@ class MoodPlayer(threading.Thread):
         while True:
             self.pause(random.uniform(1.5, 3.0), v)
             if random.random() < 0.6:
-                there = random.uniform(20, 40) * (-1 if self.neck_deg > 0 else 1)
+                there = random.uniform(20, 40) * (-1 if self.gesture_deg > 0 else 1)
                 self.move(v, random.uniform(2.4, 3.2), smooth, neck=there)
             else:
                 self.move(v, 1.8, smooth, wing=WING_MAX)

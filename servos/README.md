@@ -8,8 +8,8 @@ Feetech STS3215 bus servos on a Waveshare Bus Servo Adapter (A), jumper on B, 7.
 
 | ID | Joint | Range | Notes |
 |---|---|---|---|
-| 2 | Left wing | 5° (rest) to 26° | |
-| 4 | Right wing | 5° to 26°, mirrored | `RIGHT_WING_DIR = -1` |
+| 2 | Left wing | −5° (rest) to 24° | |
+| 4 | Right wing | −5° to 24°, mirrored | `RIGHT_WING_DIR = -1` |
 | 3 | Neck turn | ±45° | C044 (1:191, fast). Flip `NECK_DIR` if following goes the wrong way |
 
 0° is servo position 2048. 1° is about 11.4 steps.
@@ -34,14 +34,14 @@ There are four states:
 
 | State | When | Entry gesture | While it lasts |
 |---|---|---|---|
-| `happy` | Happy or excited | Four full flaps (5° ↔ 26°), each popping back to 22°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (5° → 17° → 5° → 11° → 5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10° |
-| `angry` | Angry | Two twitches to 16° with the head jerking ±12°, a full flap to 26° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 13° | Every 1.2–2.5 s, a huff (wings to 15°, head ±9°) or, one time in three, another full flap and slam |
-| `sad` | Nobody there | A long, heavy sigh through the full range (5° → 26° → 5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
-| `idle` | Watching | One full-speed flap from 5° to 26° and back to the calibrated lower endpoint | The neck aims straight at the person (outside the central 4 % of the image), within ±45° and up to 120°/s. Each camera reading is taken against the neck angle 0.18 s earlier, when the frame was shot, and the neck leads a moving person by 0.15 s of their measured angular speed. With no new reading for 0.4 s it holds where they were last seen; it eases to centre at 30°/s after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
+| `happy` | Happy or excited | Four full flaps (−5° ↔ 24°), each popping back to 20°, quicker each time; the head wiggles ±16° from side to side; a bouncy landing (−5° → 12° → −5° → 3° → −5°) | Every 1.2–2.2 s, a ±12° head sway or a double full flap with the head swinging ±10°; after 3–6 s the whole display plays again |
+| `angry` | Angry | Two twitches to 10° with the head jerking ±12°, a full flap to 24° that speeds up all the way, a shudder just under the top, a slam down that speeds up, a bounce to 6° | Every 1.2–2.5 s, a huff (wings to 9°, head ±9°) or, one time in three, another full flap and slam; after 3–6 s the whole outburst plays again |
+| `sad` | Nobody there | A long, heavy sigh through the full range (−5° → 24° → −5° over about 4 s) | At its own slow pace: the head turns from side to side (20–40°, about 3 s per turn), as if looking for someone, with the odd full sigh |
+| `idle` | Watching | One full-speed flap from −5° to 24° and back to the calibrated lower endpoint | Like an owl, the head snaps onto a person more than 6° off at the neck's top speed (300°/s), freezes until the camera has seen where it landed, then glides out small offsets (outside the central 4 % of the image), within ±45°. Each camera reading is taken against the neck angle 0.18 s earlier, when the frame was shot, and the neck leads a moving person by 0.15 s of their measured angular speed. With no new reading for 0.4 s it holds where they were last seen; it eases to centre at 30°/s after two seconds without a target. The two wings repeat the same flap when a visitor reappears or after a short pause. |
 
 `robot/mood` and `set_mood()` also accept `excited` (→ `happy`) and `focused`, `neutral` or `null` (→ `idle`).
 
-A new mood interrupts the current gesture at once, from wherever the wings and neck are. On exit the wings go to 5°, the neck to centre, and torque turns off.
+A new mood interrupts the current gesture at once, from wherever the wings and neck are. The neck follows whoever the camera has in focus in every mood: a gesture's head turns ride on top of the follow angle, kept within ±16° of the person while someone is in view. On exit the wings go to −5°, the neck to centre, and torque turns off.
 
 ## Reactions
 
@@ -108,7 +108,7 @@ Test over MQTT: `mosquitto_pub -t robot/mood -m angry -r` and `mosquitto_pub -t 
 Set by hand before every test session. Every angle in the code counts from this pose.
 
 1. `systemctl --user stop owl-servos` (servos rest, then go limp)
-2. Put the owl in its zero pose by hand: wings at 0° (5° below their rest), head straight ahead.
+2. Put the owl in its zero pose by hand: wings at 0° (5° above their rest), head straight ahead.
 3. `cd ~/owl-servos && venv/bin/python Servos.py --set-zero --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94081845-if00`
 4. `systemctl --user start owl-servos`
 

@@ -46,3 +46,4 @@ Format: `- [ ] task · owner · branch`. Claim before you start; tick when merge
 - [x] Use the calibrated full-speed up-and-down wing stroke while Lucy watches · servos · main
 - [x] Brighten Lucy’s Watching eyes for well-lit rooms · eyes · main
 - [x] Make the neck follow a person faster and more closely · servos and eyes · feat/responsive-follow
+- [x] Owl-like head snaps, follow in every mood, repeat lasting gestures, full wing range · servos · feat/responsive-follow
